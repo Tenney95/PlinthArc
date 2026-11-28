@@ -92,19 +92,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 h1, h2, h3, p, dl, dd { margin: 0; }
 
-.wordmark { display: flex; align-items: center; gap: var(--ui-pad-sm); min-width: 0; }
-.wordmark h1 { font-size: var(--ui-font-lg); font-weight: 600; letter-spacing: -0.025em; }
-.brand-mark, .heading-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--ui-radius-md);
-  color: var(--brand-light);
-  background: var(--brand-alpha-15);
-}
-
 .side-panel {
   display: flex;
   flex-direction: column;
@@ -127,12 +114,11 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   background: var(--theme-surface);
 }
 .panel-heading > svg { color: var(--theme-text-muted); }
-.panel-heading .ui-icon-btn, .dialog-heading .ui-icon-btn { margin-left: auto; }
-.settings-form { display: flex; flex-direction: column; gap: var(--ui-pad); padding: var(--ui-pad); }
+.panel-heading .ui-icon-btn { margin-left: auto; }
 .field-grid { display: grid; gap: var(--ui-pad); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .number-field input { font-variant-numeric: tabular-nums; appearance: textfield; }
 .number-field input::-webkit-outer-spin-button, .number-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.ui-input-group:is(.number-field, .path-field) .ui-input { height: calc(var(--ui-control-h) - 2px); }
+.number-field.ui-input-group .ui-input { height: calc(var(--ui-control-h) - 2px); }
 .number-field .ui-icon-btn { align-self: center; margin-inline: 2px; }
 .toggle-label { display: flex; align-items: center; justify-content: space-between; min-height: 24px; cursor: pointer; }
 .notice { overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -156,16 +142,3 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .run-data dd { font-size: var(--ui-font); font-variant-numeric: tabular-nums; }
 .run-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .run-inspector-actions a { text-decoration: none; }
-
-.settings-dialog {
-  width: min(530px, calc(100% - 24px));
-  max-height: calc(100dvh - 36px);
-  padding: 0;
-  box-shadow: 0 24px 90px var(--black-alpha-50);
-}
-.settings-dialog::backdrop { background: var(--black-alpha-50); }
-.path-field { display: flex; align-items: center; }
-.path-field .ui-btn { margin-inline-end: 2px; }
-.path-field input, #engine, #backend { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.field-hint { line-height: 1.5; }
-.dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--ui-pad-sm); padding-top: 4px; }

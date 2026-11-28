@@ -1,4 +1,7 @@
-use crate::sd_cli::{self, Generation};
+use crate::{
+    local_folders,
+    sd_cli::{self, Generation},
+};
 use anyhow::{Context, Result, ensure};
 use axum::{
     Json, Router,
@@ -7,7 +10,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use serde::{Deserialize, Serialize};
@@ -113,6 +116,8 @@ impl LocalServer {
         });
         let api = Router::new()
             .route("/settings", get(get_settings).put(put_settings))
+            .route("/settings/directories/choose", post(choose_directory))
+            .route("/settings/directories/open", post(open_directory))
             .route("/runs", get(list_runs).post(start_run))
             .route("/runs/{id}", get(get_run))
             .route("/runs/{id}/image", get(get_image))
@@ -248,15 +253,7 @@ fn directory(value: &str, label: &str) -> Result<String> {
     if value.is_empty() {
         return Ok(String::new());
     }
-    let path = Path::new(value);
-    ensure!(
-        path.is_absolute(),
-        "{label} must be an absolute path on the machine running Arc"
-    );
-    let path = path
-        .canonicalize()
-        .with_context(|| format!("{label} does not exist"))?;
-    ensure!(path.is_dir(), "{label} must be an existing directory");
+    let path = local_folders::existing_directory(Path::new(value), label)?;
     Ok(path
         .to_str()
         .context("directory path must be UTF-8")?
@@ -289,6 +286,56 @@ async fn get_settings(State(core): State<Arc<Core>>) -> ApiResult<Json<SettingsV
         load_settings(&database)?
     };
     Ok(Json(settings_view(&core, settings)))
+}
+
+#[derive(Deserialize)]
+struct ChooseDirectory {
+    start: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DirectoryChoice {
+    path: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OpenDirectory {
+    path: String,
+}
+
+#[derive(Serialize)]
+struct DirectoryOpened {
+    opened: bool,
+}
+
+static FOLDER_PICKER: Mutex<()> = Mutex::new(());
+
+async fn choose_directory(
+    Json(request): Json<ChooseDirectory>,
+) -> ApiResult<Json<DirectoryChoice>> {
+    let path = tokio::task::spawn_blocking(move || {
+        let _picker = FOLDER_PICKER
+            .try_lock()
+            .map_err(|_| AppError::new(StatusCode::CONFLICT, "A folder picker is already open"))?;
+        local_folders::choose(request.start.as_deref()).map_err(desktop_folder_error)
+    })
+    .await
+    .context("folder picker worker stopped")??;
+    Ok(Json(DirectoryChoice { path }))
+}
+
+async fn open_directory(Json(request): Json<OpenDirectory>) -> ApiResult<Json<DirectoryOpened>> {
+    tokio::task::spawn_blocking(move || {
+        let path = local_folders::desktop_directory(&request.path).map_err(AppError::bad)?;
+        local_folders::open(&path).map_err(desktop_folder_error)
+    })
+    .await
+    .context("folder opener worker stopped")??;
+    Ok(Json(DirectoryOpened { opened: true }))
+}
+
+fn desktop_folder_error(error: anyhow::Error) -> AppError {
+    AppError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
 }
 
 async fn put_settings(

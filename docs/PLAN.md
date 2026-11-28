@@ -85,7 +85,7 @@ PlinthArc/
 
 ### GPUCanvas 的使用范围
 
-结果工作区使用 `gpucanvas/react` 的 `GpuCanvas` 和 `CanvasNode` 组织图片、视频缩略图与任务卡片，支持平移、缩放和选择。模型库、生成表单、错误提示与视频播放使用常规 React DOM。生成流程和模型状态由 Rust 管理。结果卡片通过运行 ID 和产物引用取得数据，切换渲染器时仍可恢复工作区位置。 [GPUCanvas](https://github.com/berkantay/gpucanvas) · [React 封装](https://github.com/berkantay/gpucanvas/blob/v0.6.0/src/react.tsx)
+结果工作区使用 `gpucanvas/react` 的 `GpuCanvas` 和 `CanvasNode` 组织图片、视频缩略图与任务卡片，支持平移、缩放和选择。GPUCanvas 自动选择可用的渲染后端。模型库、生成表单、错误提示与视频播放使用常规 React DOM。生成流程和模型状态由 Rust 管理。结果卡片通过运行 ID 和产物引用取得数据，重新打开可恢复工作区位置。 [GPUCanvas](https://github.com/berkantay/gpucanvas) · [React 封装](https://github.com/berkantay/gpucanvas/blob/v0.6.0/src/react.tsx)
 
 GPU 路径同时需要 WebGPU 与 HTML-in-Canvas，且须实际初始化成功。部署以 DOM 路径提供完整的基础交互，并用 GPUCanvas 的自动检测启用加速。Chrome 157+ 可作为 GPU 路径的验收入口，Safari 用 DOM 路径验收。比较两条路径的结果浏览、平移缩放、选中、键盘焦点和媒体播放。首轮验证从已发布的 `gpucanvas@0.6.0` 起步，通过后锁定版本并保留 MIT 许可。图片使用缩略图，H3 运行期间也测页面渲染和视频预览占用的显存。 [Chrome HTML-in-Canvas](https://developer.chrome.com/blog/html-in-canvas) · [GPUCanvas 检测实现](https://github.com/berkantay/gpucanvas/blob/v0.6.0/src/gpu/backend.ts) · [MIT 许可](https://github.com/berkantay/gpucanvas/blob/v0.6.0/LICENSE)
 

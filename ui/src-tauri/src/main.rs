@@ -20,6 +20,7 @@ fn is_arc_origin(url: &Url, arc: &Url) -> bool {
 async fn choose_directory(
     window: WebviewWindow,
     origin: State<'_, ArcOrigin>,
+    start: Option<String>,
 ) -> Result<Option<String>, String> {
     let caller = window.url().map_err(|error| error.to_string())?;
     if window.label() != MAIN_WINDOW || !is_arc_origin(&caller, &origin.0) {
@@ -27,13 +28,18 @@ async fn choose_directory(
     }
 
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(selected) = window
+        let mut picker = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Choose a directory")
-            .blocking_pick_folder()
-        else {
+            .set_title("选择目录");
+        if let Some(path) = start
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.is_dir())
+        {
+            picker = picker.set_directory(path);
+        }
+        let Some(selected) = picker.blocking_pick_folder() else {
             return Ok(None);
         };
         let path = selected.into_path().map_err(|error| error.to_string())?;

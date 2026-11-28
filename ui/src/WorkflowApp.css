@@ -6,19 +6,6 @@
   overflow: hidden;
 }
 
-.workflow-brand.ui-card {
-  position: absolute;
-  z-index: 9;
-  inset: 12px 16px auto auto;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--ui-pad);
-  padding: 6px var(--ui-pad-sm);
-  background: var(--floating-surface-bg, var(--theme-surface));
-  backdrop-filter: blur(16px);
-  box-shadow: 0 6px 22px var(--white-alpha-08);
-}
-
 .workflow-node-content {
   display: flex;
   flex-direction: column;
@@ -118,7 +105,6 @@
 }
 
 @media (max-width: 560px) {
-  .workflow-brand.ui-card { inset-inline-end: 9px; }
   .workflow-history.side-panel.ui-card { inset-inline-end: 9px; }
-  .workflow-connection-notice { top: 65px; max-width: calc(100% - 76px); }
+  .workflow-connection-notice { max-width: calc(100% - 76px); }
 }

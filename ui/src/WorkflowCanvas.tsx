@@ -30,7 +30,6 @@ type Props<T extends WorkflowCanvasNode> = {
   onConnect: (source: WorkflowEndpoint, target: WorkflowEndpoint) => void
   onRemoveEdge: (id: string) => void
   onViewportChange?: (center: Point) => void
-  busy?: boolean
   empty?: ReactNode
 }
 
@@ -39,26 +38,16 @@ type MapFrame = { x: number; y: number; scale: number }
 
 const START_CAMERA = { x: 0, y: 0, zoom: 1 }
 const CAMERA_KEY = 'plintharc.workflow-camera'
-const RENDERER_KEY = 'plintharc.result-renderer'
 const MAP_WIDTH = 178
 const MAP_HEIGHT = 118
 const ZOOM_PRESETS = [10, 25, 35, 50, 75, 100, 150, 200, 300, 500]
-const RENDERERS = [{ value: 'auto', label: '自动' }, { value: 'dom', label: 'DOM' }] as const
 const PORT_SIZE = 24
 const PORT_TOP = 62
 const PORT_GAP = 24
 
-function readStored(key: string) {
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
 function readCamera(): Camera | null {
   try {
-    const saved = JSON.parse(readStored(CAMERA_KEY) ?? 'null') as Camera | null
+    const saved = JSON.parse(window.localStorage.getItem(CAMERA_KEY) ?? 'null') as Camera | null
     if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && Number.isFinite(saved.zoom)
       && saved.zoom >= 0.02 && saved.zoom <= 16) return saved
   } catch {
@@ -67,9 +56,9 @@ function readCamera(): Camera | null {
   return null
 }
 
-function writeStored(key: string, value: string) {
+function writeCamera(camera: Camera) {
   try {
-    window.localStorage.setItem(key, value)
+    window.localStorage.setItem(CAMERA_KEY, JSON.stringify(camera))
   } catch {
     // The working view stays usable without storage.
   }
@@ -150,7 +139,7 @@ function inMap(box: Box, frame: MapFrame): Box {
 }
 
 export function WorkflowCanvas<T extends WorkflowCanvasNode>({
-  nodes, edges, renderNode, selectedId, onSelect, onMove, onConnect, onRemoveEdge, onViewportChange, busy = false, empty,
+  nodes, edges, renderNode, selectedId, onSelect, onMove, onConnect, onRemoveEdge, onViewportChange, empty,
 }: Props<T>) {
   const edgeHitClip = useId()
   const minimapMask = useId()
@@ -166,7 +155,6 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const suppressCanvasClick = useRef(false)
   const spaceHeld = useRef(false)
   const [camera, setCamera] = useState<Camera>(savedCamera ?? START_CAMERA)
-  const [renderer, setRenderer] = useState<'auto' | 'dom'>(() => readStored(RENDERER_KEY) === 'dom' ? 'dom' : 'auto')
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [moving, setMoving] = useState<{ id: string; point: Point } | null>(null)
   const [armed, setArmed] = useState<{ endpoint: WorkflowEndpoint; direction: Direction } | null>(null)
@@ -176,7 +164,6 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [panning, setPanning] = useState(false)
   const [frozenMap, setFrozenMap] = useState<MapFrame | null>(null)
   const minimapDrag = useRef<{ pointerId: number; frame: MapFrame; offset: Point; moved: boolean } | null>(null)
-  const mode = busy || renderer === 'dom' ? 'dom' : 'auto'
 
   const displayedNodes = nodes.map((node) => moving?.id === node.id ? { ...node, ...moving.point } : node)
   const ports = displayedNodes.flatMap((node) => [
@@ -205,7 +192,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   useEffect(() => {
     function flush() {
       window.clearTimeout(writeTimer.current)
-      writeStored(CAMERA_KEY, JSON.stringify(currentCamera.current))
+      writeCamera(currentCamera.current)
     }
     window.addEventListener('pagehide', flush)
     return () => {
@@ -335,7 +322,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     currentCamera.current = next
     setCamera(next)
     window.clearTimeout(writeTimer.current)
-    writeTimer.current = window.setTimeout(() => writeStored(CAMERA_KEY, JSON.stringify(next)), 180)
+    writeTimer.current = window.setTimeout(() => writeCamera(next), 180)
   }
 
   function startHandPan(event: PointerEvent<HTMLDivElement>) {
@@ -606,7 +593,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           onSelect(null)
         }
       }}>
-        <GpuCanvas key={mode} className="workflow-canvas__host" mode={mode} background="transparent" atlasSize={2048}
+        <GpuCanvas className="workflow-canvas__host" mode="auto" background="transparent" atlasSize={2048}
           atlasLayers={3} onCameraChange={handleCamera} onReady={handleReady}>
           {displayedNodes.map((node, index) => (
             <CanvasNode key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}>
@@ -695,14 +682,6 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           </div>
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="放大画布"
             onClick={() => zoom(1.2)}><Plus size={14} aria-hidden="true" /></button>
-          <span className="workflow-canvas__zoom-separator" aria-hidden="true" />
-          <div className="workflow-canvas__renderer" title={busy ? '生成期间使用 DOM 渲染' : undefined}>
-            <WorkspaceSelect label="画布渲染方式" value={renderer} options={RENDERERS} placement="top" compact
-              onChange={(value) => {
-                setRenderer(value)
-                writeStored(RENDERER_KEY, value)
-              }} />
-          </div>
         </div>
       </div>
     </section>

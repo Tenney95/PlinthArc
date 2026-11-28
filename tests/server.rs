@@ -44,6 +44,23 @@ fn arc_settings_are_local_and_survive_a_server_restart() {
     };
     let rejected = send(&origin, &settings("https://foreign.test"), &body);
     assert!(rejected.starts_with("HTTP/1.1 403"), "{rejected}");
+    let folder_request = |action: &str, origin_header: &str, body: &str| {
+        format!(
+            "POST {api}/directories/{action} HTTP/1.1\r\nOrigin: {origin_header}\r\nContent-Type: application/json\r\nContent-Length: {}",
+            body.len()
+        )
+    };
+    for (action, body) in [("choose", "{}"), ("open", r#"{"path":"relative"}"#)] {
+        let request = folder_request(action, "https://foreign.test", body);
+        let rejected = send(&origin, &request, body);
+        assert!(rejected.starts_with("HTTP/1.1 403"), "{rejected}");
+    }
+    for path in ["relative".into(), ui_dir.join("index.html")] {
+        let body = json!({"path": path}).to_string();
+        let request = folder_request("open", &origin, &body);
+        let rejected = send(&origin, &request, &body);
+        assert!(rejected.starts_with("HTTP/1.1 400"), "{rejected}");
+    }
     assert!(send(&origin, "GET / HTTP/1.1", "").ends_with("<title>Arc</title>"));
     let saved = send(&origin, &settings(&origin), &body);
     assert!(saved.starts_with("HTTP/1.1 200"), "{saved}");

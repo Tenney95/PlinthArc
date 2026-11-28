@@ -4,6 +4,6 @@ export function isDesktop(): boolean {
   return isTauri();
 }
 
-export async function chooseDirectory(): Promise<string | null> {
-  return isDesktop() ? invoke<string | null>('choose_directory') : null;
+export function chooseDirectory(start: string): Promise<string | null> {
+  return invoke<string | null>('choose_directory', { start });
 }

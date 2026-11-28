@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowDownToLine, ArrowRight, CircleAlert, Clock3, Dice5, FolderOpen,
+  ArrowDownToLine, ArrowRight, CircleAlert, Clock3, Cpu, Dice5, ExternalLink, FolderOpen,
   Image as ImageIcon, Layers3, Plus, RefreshCw, Settings2, Sparkles, X,
 } from 'lucide-react'
 import { chooseDirectory, isDesktop } from './desktop'
@@ -13,9 +13,12 @@ import {
 } from './workflow'
 import './styles.css'
 import './WorkflowApp.css'
+import './SettingsDialog.css'
 
 type SettingsInput = { model_dir: string; output_dir: string; backend: string }
 type Settings = SettingsInput & { engine: string; model_ready?: boolean; engine_ready?: boolean }
+type DirectoryKey = 'model_dir' | 'output_dir'
+type DirectoryAction = 'choose' | 'open'
 type Generation = { prompt: string; width: number; height: number; steps: number; seed: number; offload_to_cpu: boolean }
 type Run = {
   id: string
@@ -29,6 +32,10 @@ type Submission = { body: string; key: string; nodeId: string }
 const API = '/api/v1'
 const submissionKey = 'plintharc-submission'
 const defaultSettings: Settings = { model_dir: '', output_dir: '', engine: '', backend: 'cpu' }
+const directoryFields = [
+  { key: 'model_dir', label: '模型目录', hint: '选择包含 model.json 的文件夹。' },
+  { key: 'output_dir', label: '产物目录', hint: '新生成的图片会保存到这里。' },
+] as const
 const modelOptions = [{ value: modelId, label: modelName }]
 const statuses: Record<Run['status'], string> = {
   running: '生成中', succeeded: '已完成', failed: '失败', interrupted: '已中断',
@@ -77,6 +84,7 @@ async function request<T>(route: string, init?: RequestInit): Promise<T> {
 
 function errorText(error: unknown): string {
   if (error instanceof TypeError) return '无法连接本地服务，请确认服务正在运行。'
+  if (typeof error === 'string' && error) return error
   return error instanceof Error ? error.message : '发生未知错误'
 }
 
@@ -112,30 +120,48 @@ function Status({ value }: { value: Run['status'] }) {
 function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onClose(): void; onSaved(value: Settings): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<SettingsInput>({ model_dir: initial.model_dir, output_dir: initial.output_dir, backend: initial.backend })
+  const [section, setSection] = useState<'storage' | 'runtime'>('storage')
   const [saving, setSaving] = useState(false)
-  const [selecting, setSelecting] = useState<keyof SettingsInput | null>(null)
+  const [pathAction, setPathAction] = useState<{ key: DirectoryKey; action: DirectoryAction } | null>(null)
   const [error, setError] = useState('')
   const desktop = isDesktop()
+  const busy = saving || pathAction !== null
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [])
 
-  async function browse(key: 'model_dir' | 'output_dir') {
+  async function actOnDirectory(key: DirectoryKey, action: DirectoryAction) {
     setError('')
-    setSelecting(key)
+    setPathAction({ key, action })
+    const currentPath = draft[key]
     try {
-      const path = await chooseDirectory()
-      if (path) setDraft((current) => ({ ...current, [key]: path }))
+      if (action === 'choose') {
+        const path = desktop ? await chooseDirectory(currentPath) : (await request<{ path: string | null }>('/settings/directories/choose', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: currentPath }),
+        })).path
+        if (path !== null) setDraft((current) => ({ ...current, [key]: path }))
+      } else {
+        await request<{ opened: true }>('/settings/directories/open', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: currentPath }),
+        })
+      }
     } catch (error) {
       setError(errorText(error))
     } finally {
-      setSelecting(null)
+      setPathAction(null)
     }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
+    const missing = directoryFields.find(({ key }) => !draft[key])
+    if (missing || !draft.backend.trim()) {
+      setSection(missing ? 'storage' : 'runtime')
+      setError(missing ? `请选择或输入${missing.label}。` : '请输入计算设备名称。')
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -153,35 +179,81 @@ function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onCl
 
   return <dialog className="settings-dialog ui-dialog-surface" ref={dialog} aria-labelledby="settings-title" onCancel={(event) => {
     event.preventDefault()
-    if (!saving && !selecting) onClose()
+    if (!busy) onClose()
   }}>
-    <div className="dialog-heading ui-card__header"><div className="heading-icon"><Settings2 size={18} /></div><h2 id="settings-title" className="ui-card__title">本地设置</h2>
-      <button className="icon-button ui-icon-btn" type="button" onClick={onClose} disabled={saving || Boolean(selecting)} aria-label="关闭设置"><X size={17} /></button>
-    </div>
-    <form className="settings-form" onSubmit={save}>
-      {([['model_dir', '模型目录', '包含 model.json 的绝对路径'], ['output_dir', '输出目录', '用于保存图片的绝对路径']] as const).map(([key, label, placeholder]) =>
-        <div className="field ui-field" key={key}>
-          <label className="ui-label" htmlFor={key}>{label}</label>
-          <div className={desktop ? 'path-field ui-input-group' : 'path-field'}>
-            <input className="ui-input" id={key} placeholder={placeholder} value={draft[key]} required spellCheck={false}
-              onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
-            {desktop && <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void browse(key)} disabled={saving || Boolean(selecting)}>
-              {selecting === key ? <span className="ui-spinner" aria-hidden="true" /> : <FolderOpen size={15} />}选择
-            </button>}
-          </div>
-        </div>)}
-      <div className="field ui-field"><label className="ui-label" htmlFor="engine">推理引擎</label>
-        <input className="ui-input" id="engine" readOnly value={initial.engine} placeholder="未配置 sd-cli" spellCheck={false} />
-        <p className="field-hint ui-hint">{desktop ? '通过启动环境的 PLINTHARC_ENGINE 设置。' : '通过服务启动参数 --engine 设置。'}</p>
+    <header className="settings-header">
+      <Settings2 size={18} aria-hidden="true" /><h2 id="settings-title">设置</h2>
+      <button className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" type="button" onClick={onClose}
+        disabled={busy} aria-label="关闭设置"><X size={17} /></button>
+    </header>
+    <form className="settings-form" onSubmit={save} noValidate>
+      <div className="settings-body">
+        <nav className="settings-nav" aria-label="设置分类">
+          <button type="button" className="settings-nav-item" aria-pressed={section === 'storage'}
+            aria-controls="settings-storage" onClick={() => setSection('storage')}>
+            <FolderOpen size={18} aria-hidden="true" />文件与目录
+          </button>
+          <button type="button" className="settings-nav-item" aria-pressed={section === 'runtime'}
+            aria-controls="settings-runtime" onClick={() => setSection('runtime')}>
+            <Cpu size={18} aria-hidden="true" />推理
+          </button>
+        </nav>
+        <div className="settings-content">
+          <section id="settings-storage" aria-labelledby="settings-storage-title" hidden={section !== 'storage'}>
+            <h3 id="settings-storage-title" className="settings-section-title">文件与目录</h3>
+            <div className="settings-card">
+              {directoryFields.map(({ key, label, hint }) => <div className="ui-field" key={key}>
+                <label className="ui-label" htmlFor={key}>{label}</label>
+                <div className="settings-path-field">
+                  <input className="ui-input" id={key} placeholder="输入绝对路径" value={draft[key]} required
+                    spellCheck={false} disabled={saving} aria-describedby={`${key}-hint`}
+                    onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+                  <button type="button" className="settings-path-action ui-btn" disabled={busy}
+                    aria-label={`选择${label}`} onClick={() => void actOnDirectory(key, 'choose')}>
+                    {pathAction?.key === key && pathAction.action === 'choose'
+                      ? <span className="ui-spinner" aria-hidden="true" />
+                      : <FolderOpen size={15} aria-hidden="true" />}选择
+                  </button>
+                  <button type="button" className="settings-path-action ui-btn" disabled={busy || !draft[key]}
+                    aria-label={`打开${label}`} onClick={() => void actOnDirectory(key, 'open')}>
+                    {pathAction?.key === key && pathAction.action === 'open'
+                      ? <span className="ui-spinner" aria-hidden="true" />
+                      : <ExternalLink size={15} aria-hidden="true" />}打开
+                  </button>
+                </div>
+                <p id={`${key}-hint`} className="ui-hint">{hint}</p>
+              </div>)}
+            </div>
+          </section>
+          <section id="settings-runtime" aria-labelledby="settings-runtime-title" hidden={section !== 'runtime'}>
+            <h3 id="settings-runtime-title" className="settings-section-title">推理</h3>
+            <div className="settings-card">
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="engine">推理引擎</label>
+                <input className="ui-input" id="engine" readOnly value={initial.engine} placeholder="未配置 sd-cli"
+                  spellCheck={false} aria-describedby="engine-hint" />
+                <p className="ui-hint" id="engine-hint">{desktop ? '通过启动环境的 PLINTHARC_ENGINE 设置。' : '通过服务启动参数 --engine 设置。'}</p>
+              </div>
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="backend">计算设备</label>
+                <input className="ui-input" id="backend" value={draft.backend} required spellCheck={false}
+                  disabled={saving} placeholder="如 cpu、MTL0 或 CUDA0" aria-describedby="backend-hint"
+                  onChange={(event) => setDraft({ ...draft, backend: event.target.value })} />
+                <p className="ui-hint" id="backend-hint">设备名称以 sd-cli --list-devices 输出为准。</p>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
-      <div className="field ui-field"><label className="ui-label" htmlFor="backend">计算设备</label>
-        <input className="ui-input" id="backend" value={draft.backend} required spellCheck={false} placeholder="如 cpu、MTL0 或 CUDA0"
-          onChange={(event) => setDraft({ ...draft, backend: event.target.value })} />
-        <p className="field-hint ui-hint">设备名称以 sd-cli --list-devices 输出为准。</p>
-      </div>
-      {error && <Notice>{error}</Notice>}
-      <div className="dialog-actions"><button type="button" className="quiet-button ui-btn ui-btn--secondary" onClick={onClose} disabled={saving || Boolean(selecting)}>取消</button>
-        <button type="submit" className="primary-button ui-btn ui-btn--primary" disabled={saving || Boolean(selecting)}>{saving && <span className="ui-spinner" aria-hidden="true" />}保存设置</button></div>
+      <footer className="settings-footer">
+        {error && <Notice>{error}</Notice>}
+        <div className="settings-actions">
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose} disabled={busy}>取消</button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
+            {saving && <span className="ui-spinner" aria-hidden="true" />}保存设置
+          </button>
+        </div>
+      </footer>
     </form>
   </dialog>
 }
@@ -366,11 +438,9 @@ export default function App() {
     return () => { controller.abort(); clearTimeout(timer) }
   }, [runningIds])
 
-  const busy = Boolean(submittingNode || runningIds)
   const modelReady = Boolean(settings?.model_dir) && settings?.model_ready !== false
   const engineReady = Boolean(settings?.engine) && settings?.engine_ready !== false
   const configured = modelReady && engineReady && Boolean(settings?.output_dir && settings.backend)
-  const connection = settingsError || historyError ? 'offline' : settings && historyReady ? 'online' : 'connecting'
   const savedRun = runs.find((run) => run.id === selectedRunId)
   const connectionMessage = settingsError || historyError || (runningIds && pollError)
 
@@ -493,21 +563,15 @@ export default function App() {
       onResult={(result) => { setSelectedRunId(result.id); setView('history') }} />
   }
 
-  return <main className="workflow-app">
+  return <main className="workflow-app" aria-label="PlinthArc">
     <WorkflowCanvas
       nodes={graph.nodes} edges={graph.edges} selectedId={selectedNodeId} renderNode={renderNode}
-      busy={busy} onSelect={setSelectedNodeId} onViewportChange={onViewportChange}
+      onSelect={setSelectedNodeId} onViewportChange={onViewportChange}
       onMove={(id, point) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) => node.id === id ? { ...node, ...point } : node) }))}
       onConnect={onConnect}
       onRemoveEdge={(id) => setGraph((current) => ({ ...current, edges: current.edges.filter((edge) => edge.id !== id) }))}
       empty={<div className="ui-empty"><p className="ui-empty__desc">从左侧添加模型或图像生成节点。</p></div>}
     />
-    <header className="workflow-brand ui-card">
-      <div className="wordmark"><span className="brand-mark"><Layers3 size={17} aria-hidden="true" /></span><h1>PlinthArc</h1></div>
-      <span className={`connection ui-badge ui-badge--${connection === 'online' ? 'success' : connection === 'offline' ? 'danger' : 'outline'}`} data-state={connection}>
-        <i className="ui-badge__dot" />{connection === 'online' ? '本地服务' : connection === 'offline' ? '未连接' : '连接中'}
-      </span>
-    </header>
     <WorkflowToolbar view={view} onChangeView={setView} onOpenSettings={() => setSettingsOpen(true)}
       onAddNode={(kind) => addNode(kind)} onDeleteSelected={deleteSelected}
       canDelete={Boolean(selectedNodeId && pending?.nodeId !== selectedNodeId && submittingNode !== selectedNodeId)} />

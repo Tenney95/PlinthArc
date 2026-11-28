@@ -200,8 +200,6 @@
 }
 
 .workflow-canvas__zoom-level { width: 72px; }
-.workflow-canvas__renderer { width: 64px; }
-.workflow-canvas__zoom-separator { width: 1px; height: 16px; margin-inline: 1px; background: var(--separator-color); }
 .workflow-canvas__zoom-level .ui-select__trigger:where(:not(:hover, [aria-expanded='true'])) {
   border-color: transparent;
   background: transparent;
