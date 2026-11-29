@@ -1,6 +1,6 @@
 import { fitCamera, zoomAt, type Camera, type GpuCanvas as CanvasInstance } from 'gpucanvas'
 import { CanvasNode, GpuCanvas } from 'gpucanvas/react'
-import { Minus, Plus, Scan, Trash2 } from 'lucide-react'
+import { EyeOff, Minus, Plus, Scan, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { WorkspaceSelect } from './WorkspaceSelect'
 import './WorkflowCanvas.css'
@@ -9,6 +9,8 @@ type Point = { x: number; y: number }
 type Box = Point & { width: number; height: number }
 type Direction = 'input' | 'output'
 type TrackpadGesture = Event & { scale?: number; clientX?: number; clientY?: number }
+type EdgeDisplayMode = 'curved' | 'orthogonal' | 'hidden'
+type CanvasDisplay = { showGrid: boolean; edgeMode: EdgeDisplayMode }
 
 export type WorkflowPort = { id: string; type: string; label?: string }
 export type WorkflowCanvasNode = Box & {
@@ -38,6 +40,12 @@ type MapFrame = { x: number; y: number; scale: number }
 
 const START_CAMERA = { x: 0, y: 0, zoom: 1 }
 const CAMERA_KEY = 'plintharc.workflow-camera'
+const DISPLAY_KEY = 'plintharc.workflow-display'
+const EDGE_DISPLAY: Record<EdgeDisplayMode, { label: string; next: EdgeDisplayMode; action: string }> = {
+  curved: { label: '曲线', next: 'hidden', action: '隐藏连线' },
+  hidden: { label: '隐藏', next: 'orthogonal', action: '切换为直角连线' },
+  orthogonal: { label: '直角', next: 'curved', action: '切换为曲线连线' },
+}
 const MAP_WIDTH = 178
 const MAP_HEIGHT = 118
 const ZOOM_PRESETS = [10, 25, 35, 50, 75, 100, 150, 200, 300, 500]
@@ -56,9 +64,19 @@ function readCamera(): Camera | null {
   return null
 }
 
-function writeCamera(camera: Camera) {
+function readDisplay(): CanvasDisplay {
   try {
-    window.localStorage.setItem(CAMERA_KEY, JSON.stringify(camera))
+    const saved = JSON.parse(window.localStorage.getItem(DISPLAY_KEY) ?? 'null') as Partial<CanvasDisplay> | null
+    const edgeMode = saved?.edgeMode === 'orthogonal' || saved?.edgeMode === 'hidden' ? saved.edgeMode : 'curved'
+    return { showGrid: saved?.showGrid !== false, edgeMode }
+  } catch {
+    return { showGrid: true, edgeMode: 'curved' }
+  }
+}
+
+function writeCanvasSetting(key: string, value: Camera | CanvasDisplay) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
   } catch {
     // The working view stays usable without storage.
   }
@@ -106,7 +124,15 @@ function compatible(left: PortPosition, right: PortPosition) {
   return left.direction !== right.direction && left.endpoint.nodeId !== right.endpoint.nodeId && left.port.type === right.port.type
 }
 
-function cable(from: Point, to: Point) {
+function cable(from: Point, to: Point, mode: EdgeDisplayMode = 'curved') {
+  if (mode === 'orthogonal') {
+    if (from.x <= to.x) {
+      return `M ${from.x} ${from.y} H ${(from.x + to.x) / 2} V ${to.y} H ${to.x}`
+    }
+    // 节点顺序反过来时，先从端口向外走，再绕过节点顶部。
+    const above = Math.min(from.y, to.y) - PORT_TOP - 20
+    return `M ${from.x} ${from.y} H ${from.x + 24} V ${above} H ${to.x - 24} V ${to.y} H ${to.x}`
+  }
   const curve = Math.max(42, Math.min(156, Math.abs(to.x - from.x) * 0.45))
   return `M ${from.x} ${from.y} C ${from.x + curve} ${from.y}, ${to.x - curve} ${to.y}, ${to.x} ${to.y}`
 }
@@ -143,6 +169,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
 }: Props<T>) {
   const edgeHitClip = useId()
   const minimapMask = useId()
+  const gridPattern = useId()
+  const gridMask = useId()
   const stage = useRef<HTMLDivElement>(null)
   const minimap = useRef<SVGSVGElement>(null)
   const canvas = useRef<CanvasInstance | null>(null)
@@ -155,6 +183,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const suppressCanvasClick = useRef(false)
   const spaceHeld = useRef(false)
   const [camera, setCamera] = useState<Camera>(savedCamera ?? START_CAMERA)
+  const [display, setDisplay] = useState(readDisplay)
+  const [usesGpu, setUsesGpu] = useState(false)
   const [size, setSize] = useState({ width: 1, height: 1 })
   const [moving, setMoving] = useState<{ id: string; point: Point } | null>(null)
   const [armed, setArmed] = useState<{ endpoint: WorkflowEndpoint; direction: Direction } | null>(null)
@@ -176,7 +206,12 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     ports.find((port) => port.direction === direction && sameEndpoint(port.endpoint, endpoint))
   const activePort = wire ?? armed
   const origin = activePort && findPort(activePort.endpoint, activePort.direction)
-  const selectedConnection = edges.find((edge) => edge.id === selectedEdge)
+  const edgesVisible = display.edgeMode !== 'hidden'
+  const selectedConnection = edgesVisible ? edges.find((edge) => edge.id === selectedEdge) : undefined
+  const edgeControl = EDGE_DISPLAY[display.edgeMode]
+  const gridAction = display.showGrid ? '隐藏背景网格' : '显示背景网格'
+  const gridOverlay = display.showGrid && usesGpu
+  const worldTransform = `translate(${-camera.x * camera.zoom} ${-camera.y * camera.zoom}) scale(${camera.zoom})`
   const view = { x: camera.x, y: camera.y, width: size.width / camera.zoom, height: size.height / camera.zoom }
   const mapFrame = frozenMap ?? mapOf(boundsOf([view, ...displayedNodes]))
   const mapView = inMap(view, mapFrame)
@@ -190,9 +225,13 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   }, [camera, size])
 
   useEffect(() => {
+    writeCanvasSetting(DISPLAY_KEY, display)
+  }, [display])
+
+  useEffect(() => {
     function flush() {
       window.clearTimeout(writeTimer.current)
-      writeCamera(currentCamera.current)
+      writeCanvasSetting(CAMERA_KEY, currentCamera.current)
     }
     window.addEventListener('pagehide', flush)
     return () => {
@@ -213,6 +252,14 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       setSize({ width: Math.max(1, width), height: Math.max(1, height) })
     })
     observer.observe(host)
+
+    const themeObserver = new MutationObserver(() => {
+      const instance = canvas.current
+      if (instance?.mode !== 'gpu' || !instance.surface.isConnected) return
+      instance.setBackground(getComputedStyle(host).backgroundColor)
+      instance.invalidate()
+    })
+    themeObserver.observe(document.documentElement, { attributeFilter: ['data-theme'] })
 
     function zoomCanvas(factor: number, pointer?: { clientX?: number; clientY?: number }) {
       const instance = canvas.current
@@ -314,6 +361,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     return () => {
       listeners.abort()
       observer.disconnect()
+      themeObserver.disconnect()
       pointerSession.current?.abort()
     }
   }, [])
@@ -322,7 +370,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     currentCamera.current = next
     setCamera(next)
     window.clearTimeout(writeTimer.current)
-    writeTimer.current = window.setTimeout(() => writeCamera(next), 180)
+    writeTimer.current = window.setTimeout(() => writeCanvasSetting(CAMERA_KEY, next), 180)
   }
 
   function startHandPan(event: PointerEvent<HTMLDivElement>) {
@@ -370,6 +418,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
 
   function handleReady(instance: CanvasInstance) {
     canvas.current = instance
+    setUsesGpu(instance.mode === 'gpu')
     if (instance.mode === 'gpu' && stage.current) {
       instance.setBackground(getComputedStyle(stage.current).backgroundColor)
     }
@@ -581,6 +630,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       }
     }}>
       <div className={`workflow-canvas__stage${panning ? ' is-panning' : handMode ? ' is-hand-mode' : ''}`}
+        data-grid={display.showGrid && !usesGpu}
         ref={stage} onPointerDownCapture={startHandPan} onClickCapture={(event) => {
           if (event.detail === 0 || !suppressCanvasClick.current || !event.currentTarget.contains(event.target as Node)) return
           suppressCanvasClick.current = false
@@ -618,13 +668,28 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
         </GpuCanvas>
 
         <svg className="workflow-canvas__wires" width="100%" height="100%" aria-label="工作流连线">
-          <defs><clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports)} clipRule="evenodd" /></clipPath></defs>
-          <g transform={`translate(${-camera.x * camera.zoom} ${-camera.y * camera.zoom}) scale(${camera.zoom})`}>
-            {edges.map((edge) => {
+          <defs>
+            {edgesVisible && <clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports)} clipRule="evenodd" /></clipPath>}
+            {gridOverlay && <>
+              <pattern id={gridPattern} width="22" height="22" patternUnits="userSpaceOnUse">
+                <circle className="workflow-canvas__grid-dot" cx="11" cy="11" r="1" />
+              </pattern>
+              <mask id={gridMask} x="0" y="0" width="100%" height="100%" maskUnits="userSpaceOnUse">
+                <rect width="100%" height="100%" fill="white" />
+                <g transform={worldTransform}>
+                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={12} fill="black" />)}
+                </g>
+              </mask>
+            </>}
+          </defs>
+          {/* GPUCanvas 的画布是实色的，因此把点阵画在上方，再挖去节点占用的区域。 */}
+          {gridOverlay && <rect aria-hidden="true" width="100%" height="100%" fill={`url(#${gridPattern})`} mask={`url(#${gridMask})`} />}
+          <g transform={worldTransform}>
+            {edgesVisible && edges.map((edge) => {
               const source = findPort(edge.source, 'output')
               const target = findPort(edge.target, 'input')
               if (!source || !target) return null
-              const path = cable(source.point, target.point)
+              const path = cable(source.point, target.point, display.edgeMode)
               return <g key={edge.id} className={`workflow-edge${selectedEdge === edge.id ? ' is-selected' : ''}`}>
                 <path className="workflow-edge__line" d={path} vectorEffect="non-scaling-stroke" />
                 <path className="workflow-edge__hit" d={path} vectorEffect="non-scaling-stroke" role="button" tabIndex={0}
@@ -670,7 +735,28 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           <rect className="workflow-canvas__minimap-mask" width={MAP_WIDTH} height={MAP_HEIGHT} mask={`url(#${minimapMask})`} />
           <rect className="workflow-canvas__minimap-view" {...mapView} rx={6} vectorEffect="non-scaling-stroke" />
         </svg>
-        <div className="workflow-canvas__zoom" role="group" aria-label="画布缩放">
+        <div className="workflow-canvas__zoom" role="group" aria-label="画布显示和缩放">
+          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--ghost"
+            aria-label={gridAction} aria-pressed={display.showGrid} title={gridAction}
+            onClick={() => setDisplay((current) => ({ ...current, showGrid: !current.showGrid }))}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+              strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5h.01m7 0h.01m7 0h.01M5 12h.01m7 0h.01m7 0h.01M5 19h.01m7 0h.01m7 0h.01" />
+            </svg>
+          </button>
+          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--ghost"
+            aria-label={edgeControl.action} title={`连线类型：${edgeControl.label} → ${edgeControl.action}`}
+            onClick={() => {
+              if (edgeControl.next === 'hidden') setSelectedEdge(null)
+              setDisplay((current) => ({ ...current, edgeMode: edgeControl.next }))
+            }}>
+            {display.edgeMode === 'hidden' ? <EyeOff size={14} aria-hidden="true" /> :
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={display.edgeMode === 'orthogonal' ? 'M4 18h8V6h8' : 'M4 20Q12 8 20 4'} />
+              </svg>}
+          </button>
+          <span className="workflow-canvas__tools-divider" aria-hidden="true" />
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="适配工作流" title="适配工作流"
             onClick={() => { if (canvas.current?.surface.isConnected) fit(canvas.current) }}><Scan size={14} aria-hidden="true" /></button>
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="缩小画布"

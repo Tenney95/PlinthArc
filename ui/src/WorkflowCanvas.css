@@ -9,14 +9,20 @@
 }
 
 .workflow-canvas__stage {
+  --workflow-grid-dot: color-mix(in srgb, var(--theme-text-muted) 30%, transparent);
   position: absolute;
   inset: 0;
   overflow: hidden;
   overscroll-behavior: none;
   background-color: var(--theme-bg);
-  background-image: radial-gradient(color-mix(in srgb, var(--theme-text-muted) 30%, transparent) 1px, transparent 1px);
+}
+
+.workflow-canvas__stage[data-grid='true'] {
+  background-image: radial-gradient(var(--workflow-grid-dot) 1px, transparent 1px);
   background-size: 22px 22px;
 }
+
+.workflow-canvas__grid-dot { fill: var(--workflow-grid-dot); }
 
 .workflow-canvas__host {
   width: 100%;
@@ -110,6 +116,7 @@
 .workflow-edge__preview {
   stroke: var(--brand);
   stroke-width: 2;
+  stroke-linejoin: round;
 }
 
 .workflow-edge__preview {
@@ -200,6 +207,22 @@
 }
 
 .workflow-canvas__zoom-level { width: 72px; }
+.workflow-canvas__display-button.ui-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ui-radius);
+}
+.workflow-canvas__display-button.ui-icon-btn[aria-pressed='true'] {
+  color: var(--brand-light);
+  background: var(--brand-alpha-15);
+}
+.workflow-canvas__tools-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin-inline: 2px;
+  background: var(--separator-color);
+}
 .workflow-canvas__zoom-level .ui-select__trigger:where(:not(:hover, [aria-expanded='true'])) {
   border-color: transparent;
   background: transparent;
@@ -213,7 +236,10 @@
   transform: translateX(-50%);
 }
 
+@media (max-width: 680px) {
+  .workflow-canvas__remove { bottom: 52px; left: 8px; transform: none; }
+}
+
 @media (max-width: 540px) {
   .workflow-canvas__minimap { width: 120px; height: 80px; }
-  .workflow-canvas__remove { bottom: 8px; }
 }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownToLine, ArrowRight, CircleAlert, Clock3, Cpu, Dice5, ExternalLink, FolderOpen,
-  Image as ImageIcon, Layers3, Plus, RefreshCw, Settings2, Sparkles, X,
+  Image as ImageIcon, Layers3, Monitor, Moon, Palette, Plus, RefreshCw, Sparkles, Sun, X,
 } from 'lucide-react'
 import { chooseDirectory, isDesktop } from './desktop'
 import { WorkflowCanvas, type WorkflowEndpoint } from './WorkflowCanvas'
@@ -19,6 +19,7 @@ type SettingsInput = { model_dir: string; output_dir: string; backend: string }
 type Settings = SettingsInput & { engine: string; model_ready?: boolean; engine_ready?: boolean }
 type DirectoryKey = 'model_dir' | 'output_dir'
 type DirectoryAction = 'choose' | 'open'
+type ThemePreference = 'system' | 'light' | 'dark'
 type Generation = { prompt: string; width: number; height: number; steps: number; seed: number; offload_to_cpu: boolean }
 type Run = {
   id: string
@@ -31,10 +32,16 @@ type Submission = { body: string; key: string; nodeId: string }
 
 const API = '/api/v1'
 const submissionKey = 'plintharc-submission'
+const themePreferenceKey = 'plintharc.theme'
 const defaultSettings: Settings = { model_dir: '', output_dir: '', engine: '', backend: 'cpu' }
 const directoryFields = [
   { key: 'model_dir', label: '模型目录', hint: '选择包含 model.json 的文件夹。' },
   { key: 'output_dir', label: '产物目录', hint: '新生成的图片会保存到这里。' },
+] as const
+const themeOptions = [
+  { value: 'dark', label: '深色', icon: Moon },
+  { value: 'light', label: '浅色', icon: Sun },
+  { value: 'system', label: '跟随系统', icon: Monitor },
 ] as const
 const modelOptions = [{ value: modelId, label: modelName }]
 const statuses: Record<Run['status'], string> = {
@@ -117,10 +124,16 @@ function Status({ value }: { value: Run['status'] }) {
   </span>
 }
 
-function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onClose(): void; onSaved(value: Settings): void }) {
+function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved }: {
+  initial: Settings
+  theme: ThemePreference
+  onThemeChange(value: ThemePreference): void
+  onClose(): void
+  onSaved(value: Settings): void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<SettingsInput>({ model_dir: initial.model_dir, output_dir: initial.output_dir, backend: initial.backend })
-  const [section, setSection] = useState<'storage' | 'runtime'>('storage')
+  const [section, setSection] = useState<'storage' | 'appearance' | 'runtime'>('storage')
   const [saving, setSaving] = useState(false)
   const [pathAction, setPathAction] = useState<{ key: DirectoryKey; action: DirectoryAction } | null>(null)
   const [error, setError] = useState('')
@@ -155,7 +168,7 @@ function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onCl
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || section === 'appearance') return
     const missing = directoryFields.find(({ key }) => !draft[key])
     if (missing || !draft.backend.trim()) {
       setSection(missing ? 'storage' : 'runtime')
@@ -182,22 +195,26 @@ function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onCl
     if (!busy) onClose()
   }}>
     <header className="settings-header">
-      <Settings2 size={18} aria-hidden="true" /><h2 id="settings-title">设置</h2>
-      <button className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" type="button" onClick={onClose}
-        disabled={busy} aria-label="关闭设置"><X size={17} /></button>
+      <h2 id="settings-title">设置</h2>
+      <button className="settings-close ui-icon-btn ui-icon-btn--ghost" type="button" onClick={onClose}
+        disabled={busy} aria-label="关闭设置"><X size={18} aria-hidden="true" /></button>
     </header>
     <form className="settings-form" onSubmit={save} noValidate>
+      <nav className="settings-nav" aria-label="设置分类">
+        <button type="button" className="settings-nav-item" aria-pressed={section === 'storage'}
+          aria-controls="settings-storage" onClick={() => setSection('storage')}>
+          <FolderOpen size={18} aria-hidden="true" />文件与目录
+        </button>
+        <button type="button" className="settings-nav-item" aria-pressed={section === 'appearance'}
+          aria-controls="settings-appearance" onClick={() => setSection('appearance')}>
+          <Palette size={18} aria-hidden="true" />外观
+        </button>
+        <button type="button" className="settings-nav-item" aria-pressed={section === 'runtime'}
+          aria-controls="settings-runtime" onClick={() => setSection('runtime')}>
+          <Cpu size={18} aria-hidden="true" />推理
+        </button>
+      </nav>
       <div className="settings-body">
-        <nav className="settings-nav" aria-label="设置分类">
-          <button type="button" className="settings-nav-item" aria-pressed={section === 'storage'}
-            aria-controls="settings-storage" onClick={() => setSection('storage')}>
-            <FolderOpen size={18} aria-hidden="true" />文件与目录
-          </button>
-          <button type="button" className="settings-nav-item" aria-pressed={section === 'runtime'}
-            aria-controls="settings-runtime" onClick={() => setSection('runtime')}>
-            <Cpu size={18} aria-hidden="true" />推理
-          </button>
-        </nav>
         <div className="settings-content">
           <section id="settings-storage" aria-labelledby="settings-storage-title" hidden={section !== 'storage'}>
             <h3 id="settings-storage-title" className="settings-section-title">文件与目录</h3>
@@ -208,21 +225,39 @@ function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onCl
                   <input className="ui-input" id={key} placeholder="输入绝对路径" value={draft[key]} required
                     spellCheck={false} disabled={saving} aria-describedby={`${key}-hint`}
                     onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
-                  <button type="button" className="settings-path-action ui-btn" disabled={busy}
+                  <button type="button" className="settings-path-action settings-action ui-btn" disabled={busy}
                     aria-label={`选择${label}`} onClick={() => void actOnDirectory(key, 'choose')}>
-                    {pathAction?.key === key && pathAction.action === 'choose'
-                      ? <span className="ui-spinner" aria-hidden="true" />
-                      : <FolderOpen size={15} aria-hidden="true" />}选择
+                    {pathAction?.key === key && pathAction.action === 'choose' && <span className="ui-spinner" aria-hidden="true" />}
+                    {draft[key] ? '更换' : '选择文件夹'}
                   </button>
-                  <button type="button" className="settings-path-action ui-btn" disabled={busy || !draft[key]}
+                  <button type="button" className="settings-path-action settings-action ui-btn" disabled={busy || !draft[key]}
                     aria-label={`打开${label}`} onClick={() => void actOnDirectory(key, 'open')}>
                     {pathAction?.key === key && pathAction.action === 'open'
                       ? <span className="ui-spinner" aria-hidden="true" />
-                      : <ExternalLink size={15} aria-hidden="true" />}打开
+                      : <ExternalLink size={14} aria-hidden="true" />}打开文件夹
                   </button>
                 </div>
                 <p id={`${key}-hint`} className="ui-hint">{hint}</p>
               </div>)}
+            </div>
+          </section>
+          <section id="settings-appearance" aria-labelledby="settings-appearance-title" hidden={section !== 'appearance'}>
+            <div className="settings-card settings-theme-card">
+              <div className="settings-theme-heading">
+                <span className="settings-theme-icon"><Moon size={16} aria-hidden="true" /></span>
+                <div>
+                  <h3 id="settings-appearance-title">主题模式</h3>
+                  <p className="ui-hint">切换后立即生效</p>
+                </div>
+              </div>
+              <div className="settings-theme-options" role="radiogroup" aria-labelledby="settings-appearance-title">
+                {themeOptions.map(({ value, label, icon: Icon }) => <label className="settings-theme-option" key={value}>
+                  <input type="radio" name="theme" value={value} checked={theme === value}
+                    onChange={() => onThemeChange(value)} />
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                </label>)}
+              </div>
             </div>
           </section>
           <section id="settings-runtime" aria-labelledby="settings-runtime-title" hidden={section !== 'runtime'}>
@@ -244,16 +279,16 @@ function SettingsDialog({ initial, onClose, onSaved }: { initial: Settings; onCl
             </div>
           </section>
         </div>
+        {(section !== 'appearance' || error) && <footer className="settings-footer">
+          {error && <Notice>{error}</Notice>}
+          {section !== 'appearance' && <div className="settings-actions">
+            <button type="button" className="settings-action settings-action--quiet ui-btn" onClick={onClose} disabled={busy}>取消</button>
+            <button type="submit" className="settings-action ui-btn" disabled={busy}>
+              {saving && <span className="ui-spinner" aria-hidden="true" />}保存设置
+            </button>
+          </div>}
+        </footer>}
       </div>
-      <footer className="settings-footer">
-        {error && <Notice>{error}</Notice>}
-        <div className="settings-actions">
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose} disabled={busy}>取消</button>
-          <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
-            {saving && <span className="ui-spinner" aria-hidden="true" />}保存设置
-          </button>
-        </div>
-      </footer>
     </form>
   </dialog>
 }
@@ -357,6 +392,10 @@ function ImageNodePanel({
 
 export default function App() {
   const [view, setView] = useState<WorkflowView>('create')
+  const [theme, setTheme] = useState<ThemePreference>(() => {
+    const saved = readLocal<ThemePreference>(themePreferenceKey)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  })
   const [graph, setGraph] = useState(() => loadWorkflow(readLocal(workflowKey), readLocal('plintharc-draft')))
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -373,6 +412,17 @@ export default function App() {
   const [submitError, setSubmitError] = useState<{ nodeId: string; message: string } | null>(null)
   const [pending, setPending] = useState(initialSubmission)
   const viewportCenter = useRef({ x: 445, y: 290 })
+
+  useLayoutEffect(() => {
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => {
+      document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'dark' : 'light') : theme
+    }
+    sync()
+    if (theme !== 'system') return
+    system.addEventListener('change', sync)
+    return () => system.removeEventListener('change', sync)
+  }, [theme])
 
   const loadSettings = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -587,7 +637,9 @@ export default function App() {
       <button type="button" className="link-button ui-btn ui-btn--link" disabled={refreshing}
         onClick={() => { void loadSettings(); void loadRuns() }}>重试连接</button>
     </Notice></div>}
-    {settingsOpen && <SettingsDialog initial={settings ?? defaultSettings} onClose={() => setSettingsOpen(false)}
+    {settingsOpen && <SettingsDialog initial={settings ?? defaultSettings} theme={theme}
+      onThemeChange={(value) => { setTheme(value); writeLocal(themePreferenceKey, value) }}
+      onClose={() => setSettingsOpen(false)}
       onSaved={(saved) => { setSettings(saved); setSettingsError(''); setSubmitError(null) }} />}
   </main>
 }
