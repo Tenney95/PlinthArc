@@ -48,6 +48,11 @@ export function makeNode(kind: WorkflowKind, id: string, position: Position, dra
     : { id, ...position, kind, draft, width: 298, height: 382, inputs: [modelPort] }
 }
 
+export function copyNode(node: WorkflowNode, id: string, position: Position): WorkflowNode {
+  if (node.kind === 'model') return { ...node, ...position, id, positionLocked: false }
+  return makeNode(node.kind, id, position, { ...node.draft })
+}
+
 function endpoint(value: unknown): WorkflowEndpoint | undefined {
   const point = record(value)
   if (typeof point?.nodeId === 'string' && point.portId === modelPort.id) {
@@ -103,6 +108,7 @@ export function loadWorkflow(value: unknown, legacyDraft: unknown): Workflow {
       || typeof node.x !== 'number' || !Number.isFinite(node.x)
       || typeof node.y !== 'number' || !Number.isFinite(node.y)) continue
     const restored = makeNode(node.kind, node.id, { x: node.x, y: node.y }, asDraft(node.draft))
+    if (node.positionLocked === true) restored.positionLocked = true
     if (restored.kind === 'image' && typeof node.runId === 'string') restored.runId = node.runId
     ids.add(node.id)
     graph.nodes.push(restored)

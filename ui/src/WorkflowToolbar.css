@@ -35,11 +35,6 @@
 }
 
 .workflow-toolbar__add { color: color-mix(in srgb, var(--brand-light) 78%, transparent); }
-.workflow-toolbar__rail .workflow-toolbar__delete:hover:where(:not(:disabled)) {
-  color: var(--danger-light);
-  background: var(--danger-bg);
-}
-
 .workflow-toolbar__separator {
   width: 22px;
   height: 1px;
@@ -67,14 +62,14 @@
   font-weight: 600;
 }
 .workflow-toolbar__menu-title::after { flex: 1; height: 1px; background: var(--separator-color); content: ''; }
-.workflow-toolbar__item.ui-menu__item {
+.workflow-node-option.ui-menu__item {
   gap: 10px;
   padding: 7px 8px;
   border-radius: var(--ui-radius-md);
   font-size: var(--ui-font-input);
 }
 
-.workflow-toolbar__node-icon {
+.workflow-node-option__icon {
   display: grid;
   place-items: center;
   flex: none;
@@ -85,7 +80,7 @@
   background: var(--brand-alpha-15);
 }
 
-.workflow-toolbar__node-icon--image {
+.workflow-node-option__icon--image {
   color: var(--node-image-light);
   background: var(--node-image-bg);
 }

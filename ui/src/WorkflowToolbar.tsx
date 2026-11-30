@@ -1,22 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Box, Clock3, Image as ImageIcon, MousePointer2, Plus, Settings2, Trash2 } from 'lucide-react'
+import { Clock3, MousePointer2, Plus, Settings2 } from 'lucide-react'
+import type { WorkflowKind } from './workflow'
+import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import './workspace-theme.css'
 import './WorkflowToolbar.css'
 
 export type WorkflowView = 'create' | 'history'
-export type WorkflowNodeKind = 'model' | 'image'
 
 type WorkflowToolbarProps = {
   view: WorkflowView
   onChangeView(view: WorkflowView): void
   onOpenSettings(): void
-  onAddNode(kind: WorkflowNodeKind): void
-  onDeleteSelected?(): void
-  canDelete?: boolean
+  onAddNode(kind: WorkflowKind): void
 }
 
 export function WorkflowToolbar({
-  view, onChangeView, onOpenSettings, onAddNode, onDeleteSelected, canDelete = false,
+  view, onChangeView, onOpenSettings, onAddNode,
 }: WorkflowToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const toolbar = useRef<HTMLElement>(null)
@@ -36,7 +35,7 @@ export function WorkflowToolbar({
     return () => document.removeEventListener('pointerdown', dismissOutside)
   }, [menuOpen])
 
-  function addNode(kind: WorkflowNodeKind) {
+  function addNode(kind: WorkflowKind) {
     setMenuOpen(false)
     addButton.current?.focus()
     onAddNode(kind)
@@ -80,13 +79,6 @@ export function WorkflowToolbar({
         aria-pressed={view === 'history'} onClick={() => changeView('history')}>
         <Clock3 size={17} />
       </button>
-      {onDeleteSelected && <button type="button" className="workflow-toolbar__delete ui-icon-btn ui-icon-btn--ghost"
-        aria-label="删除所选节点" title="删除所选节点" disabled={!canDelete} onClick={() => {
-          setMenuOpen(false)
-          onDeleteSelected()
-        }}>
-        <Trash2 size={17} />
-      </button>}
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="打开设置" title="设置"
         onClick={() => { setMenuOpen(false); onOpenSettings() }}>
         <Settings2 size={17} />
@@ -94,12 +86,7 @@ export function WorkflowToolbar({
     </div>
     {menuOpen && <section className="workflow-toolbar__menu ui-menu" id={menuId} aria-labelledby={`${menuId}-title`}>
       <h2 id={`${menuId}-title`} className="workflow-toolbar__menu-title">添加节点</h2>
-      <button type="button" ref={firstItem} className="workflow-toolbar__item ui-menu__item" onClick={() => addNode('model')}>
-        <span className="workflow-toolbar__node-icon"><Box size={16} /></span>模型
-      </button>
-      <button type="button" className="workflow-toolbar__item ui-menu__item" onClick={() => addNode('image')}>
-        <span className="workflow-toolbar__node-icon workflow-toolbar__node-icon--image"><ImageIcon size={16} /></span>图像生成
-      </button>
+      <WorkflowNodeOptions onSelect={addNode} firstItem={firstItem} />
     </section>}
   </nav>
 }

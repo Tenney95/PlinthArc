@@ -1,8 +1,11 @@
 import { fitCamera, zoomAt, type Camera, type GpuCanvas as CanvasInstance } from 'gpucanvas'
 import { CanvasNode, GpuCanvas } from 'gpucanvas/react'
-import { EyeOff, Minus, Plus, Scan, Trash2 } from 'lucide-react'
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { Copy, EyeOff, Lock, LockOpen, Minus, Plus, Scan, Trash2 } from 'lucide-react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { WorkflowContextMenu } from './WorkflowContextMenu'
+import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import { WorkspaceSelect } from './WorkspaceSelect'
+import type { WorkflowKind } from './workflow'
 import './WorkflowCanvas.css'
 
 type Point = { x: number; y: number }
@@ -16,6 +19,7 @@ export type WorkflowPort = { id: string; type: string; label?: string }
 export type WorkflowCanvasNode = Box & {
   id: string
   kind: string
+  positionLocked?: boolean
   inputs?: readonly WorkflowPort[]
   outputs?: readonly WorkflowPort[]
 }
@@ -29,6 +33,11 @@ type Props<T extends WorkflowCanvasNode> = {
   selectedId: string | null
   onSelect: (id: string | null) => void
   onMove: (id: string, position: Point) => void
+  onAddNode: (kind: WorkflowKind, position: Point) => void
+  onCopyNode: (node: T) => void
+  onTogglePositionLock: (id: string) => void
+  onDeleteNode: (node: T) => void
+  canDeleteNode: (node: T) => boolean
   onConnect: (source: WorkflowEndpoint, target: WorkflowEndpoint) => void
   onRemoveEdge: (id: string) => void
   onViewportChange?: (center: Point) => void
@@ -37,6 +46,9 @@ type Props<T extends WorkflowCanvasNode> = {
 
 type PortPosition = { endpoint: WorkflowEndpoint; direction: Direction; port: WorkflowPort; point: Point }
 type MapFrame = { x: number; y: number; scale: number }
+type ContextMenu = { anchor: Point; origin: HTMLElement } & (
+  { kind: 'pane'; position: Point } | { kind: 'node'; id: string }
+)
 
 const START_CAMERA = { x: 0, y: 0, zoom: 1 }
 const CAMERA_KEY = 'plintharc.workflow-camera'
@@ -165,7 +177,8 @@ function inMap(box: Box, frame: MapFrame): Box {
 }
 
 export function WorkflowCanvas<T extends WorkflowCanvasNode>({
-  nodes, edges, renderNode, selectedId, onSelect, onMove, onConnect, onRemoveEdge, onViewportChange, empty,
+  nodes, edges, renderNode, selectedId, onSelect, onMove, onAddNode, onCopyNode, onTogglePositionLock,
+  onDeleteNode, canDeleteNode, onConnect, onRemoveEdge, onViewportChange, empty,
 }: Props<T>) {
   const edgeHitClip = useId()
   const minimapMask = useId()
@@ -190,6 +203,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [armed, setArmed] = useState<{ endpoint: WorkflowEndpoint; direction: Direction } | null>(null)
   const [wire, setWire] = useState<{ endpoint: WorkflowEndpoint; direction: Direction; point: Point } | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
   const [handMode, setHandMode] = useState(false)
   const [panning, setPanning] = useState(false)
   const [frozenMap, setFrozenMap] = useState<MapFrame | null>(null)
@@ -208,6 +222,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const origin = activePort && findPort(activePort.endpoint, activePort.direction)
   const edgesVisible = display.edgeMode !== 'hidden'
   const selectedConnection = edgesVisible ? edges.find((edge) => edge.id === selectedEdge) : undefined
+  const contextNode = contextMenu?.kind === 'node' ? nodes.find((node) => node.id === contextMenu.id) : undefined
   const edgeControl = EDGE_DISPLAY[display.edgeMode]
   const gridAction = display.showGrid ? '隐藏背景网格' : '显示背景网格'
   const gridOverlay = display.showGrid && usesGpu
@@ -477,6 +492,55 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     onSelect(node.id)
   }
 
+  function openContextMenu(anchor: Point, position: Point, element: Element | null) {
+    const backdrop = stage.current
+    if (!backdrop) return
+    const origin = element?.closest<HTMLElement>('.workflow-node')
+    const node = nodes.find((item) => item.id === origin?.dataset.nodeId)
+    setArmed(null)
+    setSelectedEdge(null)
+    if (node && origin) {
+      onSelect(node.id)
+      setContextMenu({ kind: 'node', anchor, origin, id: node.id })
+    } else {
+      onSelect(null)
+      setContextMenu({ kind: 'pane', anchor, origin: backdrop, position })
+    }
+  }
+
+  function showContextMenu(event: MouseEvent<HTMLDivElement>) {
+    const target = event.target instanceof Element ? event.target : null
+    const position = worldAt(event)
+    const hit = position && usesGpu && !target?.closest('.workflow-node, .workflow-edge__hit')
+      ? canvas.current?.getElementAt(position) ?? target : target
+    if (hit?.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return
+    event.preventDefault()
+    if (!position || pointerSession.current || hit?.closest('.workflow-edge__hit')) return
+    openContextMenu({ x: event.clientX, y: event.clientY }, position, hit)
+  }
+
+  function contextMenuWithKeys(event: KeyboardEvent<HTMLDivElement>) {
+    const target = event.target
+    if (!(target instanceof HTMLElement) || (target !== event.currentTarget && !target.matches('.workflow-node'))) return
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    const rect = target.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + Math.min(rect.height / 2, target === event.currentTarget ? rect.height / 2 : 24)
+    const position = worldAt({ clientX: x, clientY: y })
+    if (!position) return
+    event.preventDefault()
+    openContextMenu({ x, y }, position, target)
+  }
+
+  function closeContextMenu(restoreFocus: boolean, fallback = false) {
+    if (restoreFocus) {
+      const origin = contextMenu?.origin
+      const focus = !fallback && origin?.isConnected ? origin : stage.current
+      focus?.focus({ preventScroll: true })
+    }
+    setContextMenu(null)
+  }
+
   function startNode(event: PointerEvent<HTMLDivElement>, node: WorkflowCanvasNode) {
     if (event.button !== 0 || !event.isPrimary) return
     const target = event.target as Element
@@ -484,10 +548,11 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     chooseNode(node)
     const control = target.closest('button, input, select, textarea, a, label, [contenteditable], [data-workflow-interactive]')
     if (control && !target.closest('[data-workflow-drag-handle]')) return
-    const start = worldAt(event)
-    if (!start) return
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
+    if (node.positionLocked) return
+    const start = worldAt(event)
+    if (!start) return
     const position = (point: Point) => ({ x: node.x + point.x - start.x, y: node.y + point.y - start.y })
     trackPointer(event, (move) => {
       const point = worldAt(move)
@@ -504,6 +569,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     const direction = arrowDirection(event.key)
     if (direction) {
       event.preventDefault()
+      if (node.positionLocked) return
       const distance = event.shiftKey ? 36 : 12
       chooseNode(node)
       onMove(node.id, { x: node.x + direction.x * distance, y: node.y + direction.y * distance })
@@ -631,7 +697,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     }}>
       <div className={`workflow-canvas__stage${panning ? ' is-panning' : handMode ? ' is-hand-mode' : ''}`}
         data-grid={display.showGrid && !usesGpu}
-        ref={stage} onPointerDownCapture={startHandPan} onClickCapture={(event) => {
+        ref={stage} tabIndex={0} onContextMenu={showContextMenu} onKeyDown={contextMenuWithKeys}
+        onPointerDownCapture={startHandPan} onClickCapture={(event) => {
           if (event.detail === 0 || !suppressCanvasClick.current || !event.currentTarget.contains(event.target as Node)) return
           suppressCanvasClick.current = false
           event.preventDefault()
@@ -648,7 +715,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           {displayedNodes.map((node, index) => (
             <CanvasNode key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}>
               <div className={`ui-card workflow-node${selectedId === node.id ? ' is-selected' : ''}${moving?.id === node.id ? ' is-moving' : ''}`}
-                data-node-id={node.id} data-kind={node.kind} role="group" tabIndex={0}
+                data-node-id={node.id} data-kind={node.kind} data-position-locked={node.positionLocked || undefined}
+                role="group" tabIndex={0} aria-description={node.positionLocked ? '位置已锁定' : undefined}
                 aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : '工作流节点'}
                 onPointerDown={(event) => startNode(event, node)} onKeyDown={(event) => moveNodeWithKeys(event, node)}>
                 {renderNode(nodes[index])}
@@ -708,6 +776,29 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           </g>
         </svg>
       </div>
+
+      {contextMenu && (contextMenu.kind === 'pane' || contextNode) &&
+        <WorkflowContextMenu {...contextMenu.anchor} label={contextNode ? '节点操作' : '添加节点'} onDismiss={closeContextMenu}>
+          {contextMenu.kind === 'pane' ? <WorkflowNodeOptions onSelect={(kind) => {
+            closeContextMenu(true)
+            onAddNode(kind, contextMenu.position)
+          }} /> : contextNode && <>
+            <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              onCopyNode(contextNode)
+            }}><Copy size={16} aria-hidden="true" />复制节点</button>
+            <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              onTogglePositionLock(contextNode.id)
+            }}>{contextNode.positionLocked ? <><LockOpen size={16} aria-hidden="true" />解锁位置</>
+              : <><Lock size={16} aria-hidden="true" />锁定位置</>}</button>
+            <button type="button" className="ui-menu__item workflow-context-menu__delete" disabled={!canDeleteNode(contextNode)}
+              title={canDeleteNode(contextNode) ? undefined : '节点正在提交或生成'} onClick={() => {
+                closeContextMenu(true, true)
+                onDeleteNode(contextNode)
+              }}><Trash2 size={16} aria-hidden="true" />删除节点</button>
+          </>}
+        </WorkflowContextMenu>}
 
       {nodes.length === 0 && <div className="workflow-canvas__empty ui-text-muted">{empty ?? '添加节点以开始编排'}</div>}
       {selectedConnection && <button className="ui-btn ui-btn--secondary ui-btn--sm workflow-canvas__remove"

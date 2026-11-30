@@ -8,7 +8,7 @@ import { WorkflowCanvas, type WorkflowEndpoint } from './WorkflowCanvas'
 import { WorkflowToolbar, type WorkflowView } from './WorkflowToolbar'
 import { WorkspaceSelect } from './WorkspaceSelect'
 import {
-  asDraft, connect, initialImageId, loadWorkflow, makeNode, modelId, modelName, removeNode,
+  asDraft, connect, copyNode, initialImageId, loadWorkflow, makeNode, modelId, modelName, removeNode,
   updateImage, workflowKey, type Draft, type ImageNode, type WorkflowKind, type WorkflowNode,
 } from './workflow'
 import './styles.css'
@@ -546,10 +546,10 @@ export default function App() {
     }
   }
 
-  function addNode(kind: WorkflowKind, draft?: Draft) {
+  function addNode(kind: WorkflowKind, draft?: Draft, position?: { x: number; y: number }) {
     const { x, y } = viewportCenter.current
     const offset = ((graph.nodes.length % 4) - 1) * 26
-    const node = makeNode(kind, crypto.randomUUID(), { x: x - 130 + offset, y: y - 90 + offset }, draft)
+    const node = makeNode(kind, crypto.randomUUID(), position ?? { x: x - 130 + offset, y: y - 90 + offset }, draft)
     setGraph((current) => ({ ...current, nodes: [...current.nodes, node] }))
     setSelectedNodeId(node.id)
     setView('create')
@@ -581,10 +581,33 @@ export default function App() {
     setGraph((current) => connect(current, source, target))
   }
 
-  function deleteSelected() {
-    if (!selectedNodeId || pending?.nodeId === selectedNodeId || submittingNode === selectedNodeId) return
-    setGraph((current) => removeNode(current, selectedNodeId))
-    setSelectedNodeId(null)
+  function duplicateNode(node: WorkflowNode) {
+    const id = crypto.randomUUID()
+    setGraph((current) => {
+      const source = current.nodes.find((item) => item.id === node.id)
+      if (!source) return current
+      const occupied = new Set(current.nodes.map(({ x, y }) => `${x},${y}`))
+      let x = source.x + 32
+      let y = source.y + 32
+      for (let step = 0; step < current.nodes.length && occupied.has(`${x},${y}`); step++) {
+        x += 32
+        y += 32
+      }
+      return { ...current, nodes: [...current.nodes, copyNode(source, id, { x, y })] }
+    })
+    setSelectedNodeId(id)
+  }
+
+  function canDeleteNode(node: WorkflowNode) {
+    return pending?.nodeId !== node.id && submittingNode !== node.id
+      && (node.kind === 'model' || !runs.some((run) => run.id === node.runId && run.status === 'running'))
+  }
+
+  function deleteNode(node: WorkflowNode) {
+    if (!canDeleteNode(node)) return
+    setGraph((current) => removeNode(current, node.id))
+    setSelectedNodeId((current) => current === node.id ? null : current)
+    setSubmitError((current) => current?.nodeId === node.id ? null : current)
   }
 
   function renderNode(node: WorkflowNode) {
@@ -617,14 +640,18 @@ export default function App() {
     <WorkflowCanvas
       nodes={graph.nodes} edges={graph.edges} selectedId={selectedNodeId} renderNode={renderNode}
       onSelect={setSelectedNodeId} onViewportChange={onViewportChange}
-      onMove={(id, point) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) => node.id === id ? { ...node, ...point } : node) }))}
+      onAddNode={(kind, position) => addNode(kind, undefined, position)}
+      onCopyNode={duplicateNode} onDeleteNode={deleteNode} canDeleteNode={canDeleteNode}
+      onTogglePositionLock={(id) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) =>
+        node.id === id ? { ...node, positionLocked: !node.positionLocked } : node) }))}
+      onMove={(id, point) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) =>
+        node.id === id && !node.positionLocked ? { ...node, ...point } : node) }))}
       onConnect={onConnect}
       onRemoveEdge={(id) => setGraph((current) => ({ ...current, edges: current.edges.filter((edge) => edge.id !== id) }))}
-      empty={<div className="ui-empty"><p className="ui-empty__desc">从左侧添加模型或图像生成节点。</p></div>}
+      empty={<div className="ui-empty"><p className="ui-empty__desc">右键画布或点击左侧加号添加节点。</p></div>}
     />
     <WorkflowToolbar view={view} onChangeView={setView} onOpenSettings={() => setSettingsOpen(true)}
-      onAddNode={(kind) => addNode(kind)} onDeleteSelected={deleteSelected}
-      canDelete={Boolean(selectedNodeId && pending?.nodeId !== selectedNodeId && submittingNode !== selectedNodeId)} />
+      onAddNode={(kind) => addNode(kind)} />
     {view === 'history' && <aside className="workflow-history side-panel ui-card" data-view="history" aria-label="运行历史">
       <button className="workflow-history__close ui-icon-btn ui-icon-btn--sm" type="button"
         onClick={() => setView('create')} aria-label="关闭历史"><X size={16} /></button>

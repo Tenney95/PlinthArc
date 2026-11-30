@@ -145,6 +145,26 @@
   pointer-events: none;
 }
 
+.workflow-context-menu.ui-menu {
+  position: fixed;
+  z-index: 60;
+  width: 168px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.workflow-context-menu .ui-menu__item { min-height: 32px; }
+.workflow-context-menu .ui-menu__item > svg { flex: none; }
+.workflow-context-menu__delete.ui-menu__item { color: var(--danger-light); }
+.workflow-context-menu__delete.ui-menu__item:hover:where(:not(:disabled)) { background: var(--danger-bg); }
+
+.workflow-canvas__stage:not(.is-hand-mode, .is-panning) .workflow-node[data-position-locked='true'],
+.workflow-canvas__stage:not(.is-hand-mode, .is-panning) .workflow-node[data-position-locked='true'] [data-workflow-drag-handle] {
+  cursor: default;
+}
+
 .workflow-canvas__navigation {
   position: absolute;
   z-index: 3;
