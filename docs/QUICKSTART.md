@@ -20,26 +20,32 @@
 
 ## 构建和生成
 
-在 PlinthArc 仓库根目录运行。以下为 Bash / zsh 写法，`WEIGHTS` 和 `SD_CLI` 换成本机路径。如果三份权重在不同子目录，保留路径前缀。
+在 PlinthArc 仓库根目录运行。以下为 Bash / zsh 写法，`ARC_MODEL_ROOT` 可以填现有模型目录，`SD_CLI` 填本机引擎路径。新建时用 `init-model-dir` 创建分类目录。
 
 ```sh
 cargo build --release --locked
 PLINTH=./target/release/plintharc
-WEIGHTS=/path/to/weights
+ARC_MODEL_ROOT=model
 SD_CLI=/path/to/sd-cli
 
-"$PLINTH" prepare "$WEIGHTS" \
-  --revision pilot-1 --variant q3-k-q4-k-m \
-  --diffusion-model z_image_turbo-Q3_K.gguf \
-  --text-encoder Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
-  --vae ae.safetensors \
+"$PLINTH" init-model-dir "$ARC_MODEL_ROOT"
+```
+
+将扩散权重、文本编码器和 VAE 放入对应目录后登记模型。沿用已有目录树时，按实际位置填写相对于根目录的三个路径即可。`loras/` 可用于归档 LoRA，当前试跑加载扩散模型、文本编码器和 VAE 三个组件。
+
+```sh
+"$PLINTH" prepare "$ARC_MODEL_ROOT" \
+  --revision pilot-layout-1 --variant q3-k-q4-k-m \
+  --diffusion-model diffusion_models/z_image_turbo-Q3_K.gguf \
+  --text-encoder text_encoders/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
+  --vae vae/ae.safetensors \
   --source diffusion_model https://huggingface.co/leejet/Z-Image-Turbo-GGUF/tree/c61c0e422dc8b541b7548cf33a4ef8302b0f8085 Apache-2.0 \
   --source text_encoder https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/tree/a06e946bb6b655725eafa393f4a9745d460374c9 Apache-2.0 \
   --source vae https://huggingface.co/Comfy-Org/Z-Image-Turbo/tree/6fc90a3b1b653e935a0d175e260736de25b84df5 Apache-2.0
 
-"$PLINTH" verify "$WEIGHTS/model.json"
+"$PLINTH" verify "$ARC_MODEL_ROOT/model.json"
 
-"$PLINTH" generate --manifest "$WEIGHTS/model.json" \
+"$PLINTH" generate --manifest "$ARC_MODEL_ROOT/model.json" \
   --engine "$SD_CLI" --backend CUDA0 \
   --prompt 'A red sailboat on a calm lake at dusk, editorial photography' \
   --width 512 --height 512 --steps 8 --seed 42 --output smoke-512.png

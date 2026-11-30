@@ -17,6 +17,21 @@
 
 `path` 用于描述上游包的内部结构。导入时拒绝绝对路径、父目录跳转及逃出包根的链接。分片、索引、分词器、配置、VAE 等实际使用的文件均须列入清单。模型包只提供数据，运行时按已安装的适配器解释内容。Safetensors 和 GGUF 沿用各自公开格式，Diffusers 目录可以通过明确的适配规则导入。[Safetensors](https://github.com/safetensors/safetensors#format) · [GGUF](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md) · [Diffusers 组件](https://huggingface.co/docs/diffusers/using-diffusers/loading)
 
+### 本地分类目录
+
+新建模型目录默认使用 `model/`。试跑版在根目录保存一份 `model.json`，它绑定当前使用的模型组合。
+
+```text
+model/
+├── model.json
+├── diffusion_models/   # U-Net 与 DiT 扩散权重
+├── text_encoders/      # 文本编码器
+├── vae/                # VAE 权重
+└── loras/              # LoRA 权重，留待适配器接入
+```
+
+类别内可以按模型家族建立子目录。运行时按清单中的组件角色和相对路径加载，目录名用于整理文件。已有模型树可以直接作为根目录登记，清单填写其原有的相对路径。LoRA 的目录只定义存放位置，加载能力由适配器提供。
+
 ## 2. 统一模型库
 
 同一套运行时使用一个逻辑模型库。模型包引用组件的内容摘要，运行时统一解析文件位置，将已解析的组件交给适配器。适配器依赖组件角色和格式，可以重复使用同一个基础权重、文本编码器或 VAE。

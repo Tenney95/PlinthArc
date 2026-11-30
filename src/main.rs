@@ -6,6 +6,8 @@ use std::{
     path::PathBuf,
 };
 
+const DEFAULT_MODEL_DIR: &str = "model";
+
 #[derive(Parser)]
 #[command(version, about = "Run a local Z-Image-Turbo model package")]
 struct Cli {
@@ -15,6 +17,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create the standard model subdirectories
+    InitModelDir {
+        #[arg(default_value = DEFAULT_MODEL_DIR)]
+        root: PathBuf,
+    },
     /// Write model.json without copying the component files
     Prepare(Prepare),
     /// Verify a local model package and print its identity
@@ -41,6 +48,7 @@ struct Serve {
 #[derive(Args)]
 struct Prepare {
     /// Common parent directory of the components
+    #[arg(default_value = DEFAULT_MODEL_DIR)]
     root: PathBuf,
     #[arg(long)]
     revision: String,
@@ -90,6 +98,7 @@ struct Generate {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::InitModelDir { root } => println!("{}", model::init_directory(&root)?.display()),
         Command::Prepare(args) => {
             let sources = args
                 .source

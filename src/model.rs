@@ -115,6 +115,23 @@ impl VerifiedModel {
     }
 }
 
+pub fn init_directory(root: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(root)
+        .with_context(|| format!("cannot create model directory {}", root.display()))?;
+    let root = root.canonicalize().context("cannot open model directory")?;
+    for role in ["diffusion_models", "text_encoders", "vae", "loras"] {
+        let directory = root.join(role);
+        fs::create_dir_all(&directory)
+            .with_context(|| format!("cannot create model subdirectory {}", directory.display()))?;
+        ensure!(
+            directory.canonicalize()?.starts_with(&root),
+            "model subdirectory must stay inside the model directory: {}",
+            directory.display()
+        );
+    }
+    Ok(root)
+}
+
 pub fn create(
     root: &Path,
     revision: String,
