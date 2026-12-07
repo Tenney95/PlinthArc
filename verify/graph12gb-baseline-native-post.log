@@ -1,0 +1,14 @@
+node target/verify/graph12gb-native.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=5315C4654EA3BEE3CA9D005427C790E0151C969FC7DF54291E8CB7B8795A11F5 DATE=2026-11-30T11:48:24.7365659+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+LIVE_GROUP_RUN {"seed":269443701,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"GROUP-423243677"}
+file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:19
+  throw new Error('Timed out waiting for ' + label)
+        ^
+
+Error: Timed out waiting for dragged one template instance
+    at ensure (file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:19:9)
+    at async file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:312:3
+
+Node.js v22.18.0
+EXIT=1 SECONDS=18.453 NONCE=948873480

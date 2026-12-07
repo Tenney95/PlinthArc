@@ -1,0 +1,129 @@
+   Compiling windows-link v0.2.1
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling bytes v1.12.2
+   Compiling itoa v1.0.19
+   Compiling pin-project-lite v0.2.18
+   Compiling futures-core v0.3.34
+   Compiling serde_core v1.0.229
+   Compiling version_check v0.9.5
+   Compiling cfg-if v1.0.5
+   Compiling once_cell v1.21.4
+   Compiling simd-adler32 v0.3.10
+   Compiling find-msvc-tools v0.1.15
+   Compiling httparse v1.10.1
+   Compiling tower-service v0.3.3
+   Compiling typenum v1.20.1
+   Compiling shlex v2.0.1
+   Compiling pkg-config v0.3.34
+   Compiling log v0.4.35
+   Compiling windows-sys v0.61.2
+   Compiling http v1.5.0
+   Compiling cc v1.11.3
+   Compiling tracing-core v0.1.36
+   Compiling serde v1.0.229
+   Compiling once_cell_polyfill v1.70.2
+   Compiling getrandom v0.4.3
+   Compiling vcpkg v0.2.15
+   Compiling generic-array v0.14.7
+   Compiling crc32fast v1.5.6
+   Compiling slab v0.4.12
+   Compiling percent-encoding v2.3.2
+   Compiling mime v0.3.18
+   Compiling anstyle v1.0.14
+   Compiling utf8parse v0.2.2
+   Compiling adler2 v2.0.1
+   Compiling futures-task v0.3.34
+   Compiling zmij v1.0.23
+   Compiling httpdate v1.0.3
+   Compiling unicase v2.10.0
+   Compiling tower-layer v0.3.3
+   Compiling smallvec v1.16.6
+   Compiling anstyle-parse v1.0.0
+   Compiling bitflags v2.13.2
+   Compiling http-body v1.1.0
+   Compiling futures-util v0.3.34
+   Compiling tracing v0.1.44
+   Compiling serde_json v1.0.154
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling sync_wrapper v1.0.2
+   Compiling foldhash v0.1.5
+   Compiling mime_guess v2.0.5
+   Compiling atomic-waker v1.1.2
+   Compiling colorchoice v1.0.5
+   Compiling libsqlite3-sys v0.35.0
+   Compiling form_urlencoded v1.2.3
+   Compiling http-body-util v0.1.5
+   Compiling hashbrown v0.15.5
+   Compiling miniz_oxide v0.9.1
+   Compiling ryu v1.0.23
+   Compiling option-ext v0.2.0
+   Compiling clap_lex v1.1.2
+   Compiling futures-sink v0.3.34
+   Compiling strsim v0.11.1
+   Compiling heck v0.5.0
+   Compiling memchr v2.8.3
+   Compiling anyhow v1.0.105
+   Compiling miniz_oxide v0.8.9
+   Compiling axum-core v0.5.6
+   Compiling fdeflate v0.3.7
+   Compiling fastrand v2.5.0
+   Compiling syn v3.0.10
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling hashlink v0.10.0
+   Compiling flate2 v1.1.11
+   Compiling matchit v0.8.4
+   Compiling fallible-iterator v0.3.0
+   Compiling cpufeatures v0.2.17
+   Compiling http-range-header v0.4.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.5
+   Compiling anstyle-wincon v3.0.11
+   Compiling anstyle-query v1.1.5
+   Compiling digest v0.10.7
+   Compiling dirs-sys v0.5.0
+   Compiling png v0.18.1
+   Compiling tempfile v3.27.0
+   Compiling uuid v1.29.3
+   Compiling dirs v6.0.0
+   Compiling anstream v1.0.0
+   Compiling sha2 v0.10.9
+   Compiling clap_builder v4.6.10
+   Compiling serde_path_to_error v0.1.20
+   Compiling rusqlite v0.37.0
+   Compiling tokio-macros v2.7.2
+   Compiling serde_derive v1.0.229
+   Compiling clap_derive v4.6.9
+   Compiling tokio v1.54.1
+   Compiling clap v4.6.10
+   Compiling serde_urlencoded v0.7.1
+   Compiling hyper v1.13.0
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.20
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc\target\verify\graph-wiring-1796010062\regression-184ea15282384ae8979c7c72aa4a5d20)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.77s
+     Running tests\server.rs (target\verify\graph-wiring-1796010062\mutant-target\debug\deps\server-6f994cac989fcdcc.exe)
+
+running 1 test
+
+thread 'wired_image_requests_resolve_package_ports_and_bind_the_submission_key' panicked at tests\server.rs:479:5:
+assertion `left == right` failed
+  left: "euler"
+ right: "heun"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test wired_image_requests_resolve_package_ports_and_bind_the_submission_key ... FAILED
+
+failures:
+
+failures:
+    wired_image_requests_resolve_package_ports_and_bind_the_submission_key
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.82s
+
+error: test failed, to rerun pass `--test server`

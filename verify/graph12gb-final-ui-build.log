@@ -1,0 +1,17 @@
+pnpm.cmd --dir ui build
+
+> plintharc-ui@0.1.0 build D:\www\project\PlinthArc\ui
+> tsc --noEmit && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+node_modules/.pnpm/gpucanvas@0.6.0_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/gpucanvas/dist/react.js (1:0): Module level directives cause errors when bundled, "use client" in "node_modules/.pnpm/gpucanvas@0.6.0_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/gpucanvas/dist/react.js" was ignored.
+✓ 1769 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:   0.29 kB
+dist/assets/index-ByXEwi7s.css   41.80 kB │ gzip:   8.46 kB
+dist/assets/index-BcG3vsH9.js   395.51 kB │ gzip: 128.15 kB
+✓ built in 1.71s
+
+EXIT=0 NONCE=2cec6e119ecd633f TIME=2026-11-30T12:32:48.884878+08:00 HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=7ce3db3cee4cada0170c8726dad270fff777ec5bca415b79ce4f583a134e9564 SECONDS=3.891

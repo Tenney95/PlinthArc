@@ -1,0 +1,6 @@
+node target/verify/graph12gb-browser.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=8C5BB227B81959F2A85C6FE367A6F8EAB5C557E12656ECAA09967369F37DB715 DATE=2026-11-30T11:46:12.8659129+08:00
+LIVE_GROUP_RUN {"seed":801378263,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"GROUP-241212706"}
+LIVE_LEGACY restored v1 model -> image; manual H3 first-frame upload ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+LIVE_BROWSER template H3 seven typed input links; saved selected compatible encoder; changed native sampler to Heun; Shift+pointer selected H3 and sampler; grouped two steps; independent instance; expanded/collapsed; reloaded template GROUP-241212706
+EXIT=0 SECONDS=2.991 NONCE=68991501

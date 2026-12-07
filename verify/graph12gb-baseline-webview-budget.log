@@ -1,0 +1,31 @@
+node target/verify/graph12gb-native-budget.mjs target/verify/graph12gb-browser-dist ("BUDGET-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=F28D70B5E6D88ADDEB0FC0F67C097D319F8C77603F79336683B0A0CFC2194455 DATE=2026-11-30T12:32:38.4140267+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+LIVE_BUDGET_SELECTOR {"h3":[["2 GiB","true"],["7 GiB","false"]],"image":"显存分段预算 2 GiB"}
+LIVE_WEIGHT_SELECTOR [["按需从磁盘读取","true"],["驻留 CPU 内存","false"],["引擎默认","false"]]
+LIVE_ENCODER_CATALOG qwen3vl_4b_int8_convrot.safetensors · 2222222222 ; legacy Tongyi-MAI/Z-Image-Turbo · 7777777777
+LIVE_BUDGET_POST {"template":"BUDGET-1153427966","imageWeightStorage":"disk","imageCPU":false,"imageUsesFixedDiskBudget":true,"videoBudget":2,"videoSampler":"heun"}
+LIVE_WEIGHT_REQUEST {"template":"BUDGET-1153427966","weight_storage":"disk","offload_to_cpu":false,"video_has_storage":false}
+LIVE_GROUP_RUN {"seed":176110041,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"BUDGET-1153427966"}
+RENDERER WebGPU
+LIVE_POINTER template dragged; prior invalid cable rejected; first-frame cable detached and restored; selected compatible encoder
+LIVE_LEGACY_CPU {"prompt":"BUDGET-1153427966","offload_to_cpu":true,"has_wiring":false}
+LIVE_LEGACY restored v1 model -> image; manual H3 first-frame upload ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+LIVE_LEGACY_H3_HISTORY {"kind":"wired","prompt":"history-wired-BUDGET-1153427966","control":"7 GiB","has_wiring":true,"explicit_budget":null}
+LIVE_LEGACY_H3_HISTORY {"kind":"pre-wiring","prompt":"history-pre-wiring-BUDGET-1153427966","control":"legacy","has_wiring":false,"explicit_budget":null}
+LIVE_BROWSER template H3 seven typed input links; saved selected compatible encoder; changed native sampler to Heun; Shift+pointer selected H3 and sampler; grouped two steps; independent instance; expanded/collapsed; reloaded template BUDGET-1153427966
+Error: CDP timeout: Fetch.fulfillRequest
+    at Timeout._onTimeout (file:///D:/www/project/PlinthArc/target/verify/graph12gb-native-budget.mjs:137:63)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+node:internal/event_target:1101
+  process.nextTick(() => { throw err; });
+                           ^
+
+Error: CDP timeout: Fetch.failRequest
+    at Timeout._onTimeout (file:///D:/www/project/PlinthArc/target/verify/graph12gb-native-budget.mjs:137:63)
+    at listOnTimeout (node:internal/timers:588:17)
+    at process.processTimers (node:internal/timers:523:7)
+
+Node.js v22.18.0
+EXIT=1 SECONDS=32.837 NONCE=219858283

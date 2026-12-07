@@ -1,0 +1,12 @@
+cargo build --locked --manifest-path ui/src-tauri/Cargo.toml
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=616ED99C56449CE0B45ECE0431E97DA074DDB237D30FA38A3B9A15DC57287797 DATE=2026-11-30T11:36:08.1671768+08:00
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling plintharc-desktop v0.1.0 (D:\www\project\PlinthArc\ui\src-tauri)
+error: failed to remove file `D:\www\project\PlinthArc\ui\src-tauri\target\debug\plintharc-desktop.exe`
+
+Caused by:
+  拒绝访问。 (os error 5)
+EXIT=101 SECONDS=8.432 NONCE=1314008448

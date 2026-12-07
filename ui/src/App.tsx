@@ -1,552 +1,195 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { errorText, request, RequestError } from './api'
+import { Notice } from './components/Feedback'
+import { HistoryPanel } from './components/HistoryPanel'
+import { SettingsDialog } from './components/SettingsDialog'
+import { useWorkspaceRuntime } from './hooks/useWorkspaceRuntime'
+import { renderWorkflowNode } from './nodes/registry'
+import { PluginManager } from './PluginManager'
 import {
-  ArrowDownToLine, ArrowRight, CircleAlert, Clock3, Cpu, Dice5, ExternalLink, FolderOpen,
-  Image as ImageIcon, Layers3, Monitor, Moon, Palette, Plus, RefreshCw, Sparkles, Sun, X,
-} from 'lucide-react'
-import { chooseDirectory, isDesktop } from './desktop'
-import { WorkflowCanvas, type WorkflowEndpoint } from './WorkflowCanvas'
-import { WorkflowToolbar, type WorkflowView } from './WorkflowToolbar'
-import { WorkspaceSelect } from './WorkspaceSelect'
+  defaultSettings, initialSubmission, readLocal, submissionKey, writeLocal,
+  type CatalogModel, type Run, type Submission,
+} from './types'
 import {
-  asDraft, connect, copyNode, initialImageId, loadWorkflow, makeNode, modelId, modelName, removeNode,
-  updateImage, workflowKey, type Draft, type ImageNode, type WorkflowKind, type WorkflowNode,
+  addBuiltinGraph, addSavedGroup, asDraft, asVideoDraft, canvasGraph, connect, connectError,
+  copyNode, duplicateGroup, groupNodes, loadWorkflow, makeComponent, makeNode, makeSampler,
+  modelId, moveNode, pluginModel, removeNode, saveGroup, selectModel, sourceNode, toggleGroup,
+  updateImage, updateVideo, wiringError, wiringFor, workflowKey,
+  type Draft, type ImageNode, type ModelNode, type VideoDraft, type VideoNode,
+  type WorkflowKind, type WorkflowNode,
 } from './workflow'
+import { WorkflowCanvas, type WorkflowEndpoint } from './WorkflowCanvas'
+import { executeSubmission, sameImageRequest } from './workflowExecution'
+import { WorkflowToolbar, type WorkflowView } from './WorkflowToolbar'
 import './styles.css'
 import './WorkflowApp.css'
 import './SettingsDialog.css'
-
-type SettingsInput = { model_dir: string; output_dir: string; backend: string }
-type Settings = SettingsInput & { engine: string; model_ready?: boolean; engine_ready?: boolean }
-type DirectoryKey = 'model_dir' | 'output_dir'
-type DirectoryAction = 'choose' | 'open'
-type ThemePreference = 'system' | 'light' | 'dark'
-type Generation = { prompt: string; width: number; height: number; steps: number; seed: number; offload_to_cpu: boolean }
-type Run = {
-  id: string
-  status: 'running' | 'succeeded' | 'failed' | 'interrupted'
-  error?: string | null
-  request?: Generation
-  report?: { generation?: Omit<Generation, 'offload_to_cpu'>; offload_to_cpu?: boolean; engine_ms?: number } | null
-}
-type Submission = { body: string; key: string; nodeId: string }
-
-const API = '/api/v1'
-const submissionKey = 'plintharc-submission'
-const themePreferenceKey = 'plintharc.theme'
-const defaultSettings: Settings = { model_dir: '', output_dir: '', engine: '', backend: 'cpu' }
-const directoryFields = [
-  { key: 'model_dir', label: '模型目录', hint: '选择包含 model.json 的文件夹。' },
-  { key: 'output_dir', label: '产物目录', hint: '新生成的图片会保存到这里。' },
-] as const
-const themeOptions = [
-  { value: 'dark', label: '深色', icon: Moon },
-  { value: 'light', label: '浅色', icon: Sun },
-  { value: 'system', label: '跟随系统', icon: Monitor },
-] as const
-const modelOptions = [{ value: modelId, label: modelName }]
-const statuses: Record<Run['status'], string> = {
-  running: '生成中', succeeded: '已完成', failed: '失败', interrupted: '已中断',
-}
-const statusTones: Record<Run['status'], string> = {
-  running: 'primary', succeeded: 'success', failed: 'danger', interrupted: 'warning',
-}
-
-function readLocal<T>(key: string): T | null {
-  try {
-    return JSON.parse(window.localStorage.getItem(key) ?? 'null') as T | null
-  } catch {
-    return null
-  }
-}
-
-function writeLocal(key: string, value: unknown) {
-  try {
-    if (value === null) window.localStorage.removeItem(key)
-    else window.localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // 禁用本地存储时，当前页面里的草稿仍可使用。
-  }
-}
-
-function initialSubmission(): Submission | null {
-  const saved = readLocal<Partial<Submission>>(submissionKey)
-  return typeof saved?.body === 'string' && typeof saved.key === 'string'
-    ? { body: saved.body, key: saved.key, nodeId: saved.nodeId ?? initialImageId } : null
-}
-
-class RequestError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
-}
-
-async function request<T>(route: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}${route}`, { cache: 'no-store', ...init })
-  const data: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    const error = data && typeof data === 'object' && 'error' in data ? data.error : undefined
-    throw new RequestError(response.status, typeof error === 'string' && error ? error : `请求失败（HTTP ${response.status}）`)
-  }
-  if (data === null) throw new Error('服务返回了无效的数据')
-  return data as T
-}
-
-function errorText(error: unknown): string {
-  if (error instanceof TypeError) return '无法连接本地服务，请确认服务正在运行。'
-  if (typeof error === 'string' && error) return error
-  return error instanceof Error ? error.message : '发生未知错误'
-}
-
-function runRoute(id: string): string {
-  return `/runs/${encodeURIComponent(id)}`
-}
-
-function runTitle(run: Run): string {
-  return (run.request ?? run.report?.generation)?.prompt || '图像生成'
-}
-
-function runSize(run: Run): string {
-  const generation = run.report?.generation ?? run.request
-  return generation ? `${generation.width} × ${generation.height}` : ''
-}
-
-function runImage(run: Run): string {
-  return `${API}${runRoute(run.id)}/image`
-}
-
-function Notice({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' }) {
-  return <div className={`notice ui-alert ui-alert--${tone}`} role="alert">
-    <CircleAlert className="ui-alert__icon" size={15} /><div className="ui-alert__body">{children}</div>
-  </div>
-}
-
-function Status({ value }: { value: Run['status'] }) {
-  return <span className={`run-status ui-badge ui-badge--${statusTones[value]}`} data-status={value}>
-    <i className="ui-badge__dot" />{statuses[value]}
-  </span>
-}
-
-function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved }: {
-  initial: Settings
-  theme: ThemePreference
-  onThemeChange(value: ThemePreference): void
-  onClose(): void
-  onSaved(value: Settings): void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [draft, setDraft] = useState<SettingsInput>({ model_dir: initial.model_dir, output_dir: initial.output_dir, backend: initial.backend })
-  const [section, setSection] = useState<'storage' | 'appearance' | 'runtime'>('storage')
-  const [saving, setSaving] = useState(false)
-  const [pathAction, setPathAction] = useState<{ key: DirectoryKey; action: DirectoryAction } | null>(null)
-  const [error, setError] = useState('')
-  const desktop = isDesktop()
-  const busy = saving || pathAction !== null
-
-  useEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal()
-  }, [])
-
-  async function actOnDirectory(key: DirectoryKey, action: DirectoryAction) {
-    setError('')
-    setPathAction({ key, action })
-    const currentPath = draft[key]
-    try {
-      if (action === 'choose') {
-        const path = desktop ? await chooseDirectory(currentPath) : (await request<{ path: string | null }>('/settings/directories/choose', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: currentPath }),
-        })).path
-        if (path !== null) setDraft((current) => ({ ...current, [key]: path }))
-      } else {
-        await request<{ opened: true }>('/settings/directories/open', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: currentPath }),
-        })
-      }
-    } catch (error) {
-      setError(errorText(error))
-    } finally {
-      setPathAction(null)
-    }
-  }
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy || section === 'appearance') return
-    const missing = directoryFields.find(({ key }) => !draft[key])
-    if (missing || !draft.backend.trim()) {
-      setSection(missing ? 'storage' : 'runtime')
-      setError(missing ? `请选择或输入${missing.label}。` : '请输入计算设备名称。')
-      return
-    }
-    setSaving(true)
-    setError('')
-    try {
-      const saved = await request<Settings>('/settings', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
-      })
-      onSaved(saved)
-      onClose()
-    } catch (error) {
-      setError(errorText(error))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <dialog className="settings-dialog ui-dialog-surface" ref={dialog} aria-labelledby="settings-title" onCancel={(event) => {
-    event.preventDefault()
-    if (!busy) onClose()
-  }}>
-    <header className="settings-header">
-      <h2 id="settings-title">设置</h2>
-      <button className="settings-close ui-icon-btn ui-icon-btn--ghost" type="button" onClick={onClose}
-        disabled={busy} aria-label="关闭设置"><X size={18} aria-hidden="true" /></button>
-    </header>
-    <form className="settings-form" onSubmit={save} noValidate>
-      <nav className="settings-nav" aria-label="设置分类">
-        <button type="button" className="settings-nav-item" aria-pressed={section === 'storage'}
-          aria-controls="settings-storage" onClick={() => setSection('storage')}>
-          <FolderOpen size={18} aria-hidden="true" />文件与目录
-        </button>
-        <button type="button" className="settings-nav-item" aria-pressed={section === 'appearance'}
-          aria-controls="settings-appearance" onClick={() => setSection('appearance')}>
-          <Palette size={18} aria-hidden="true" />外观
-        </button>
-        <button type="button" className="settings-nav-item" aria-pressed={section === 'runtime'}
-          aria-controls="settings-runtime" onClick={() => setSection('runtime')}>
-          <Cpu size={18} aria-hidden="true" />推理
-        </button>
-      </nav>
-      <div className="settings-body">
-        <div className="settings-content">
-          <section id="settings-storage" aria-labelledby="settings-storage-title" hidden={section !== 'storage'}>
-            <h3 id="settings-storage-title" className="settings-section-title">文件与目录</h3>
-            <div className="settings-card">
-              {directoryFields.map(({ key, label, hint }) => <div className="ui-field" key={key}>
-                <label className="ui-label" htmlFor={key}>{label}</label>
-                <div className="settings-path-field">
-                  <input className="ui-input" id={key} placeholder="输入绝对路径" value={draft[key]} required
-                    spellCheck={false} disabled={saving} aria-describedby={`${key}-hint`}
-                    onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
-                  <button type="button" className="settings-path-action settings-action ui-btn" disabled={busy}
-                    aria-label={`选择${label}`} onClick={() => void actOnDirectory(key, 'choose')}>
-                    {pathAction?.key === key && pathAction.action === 'choose' && <span className="ui-spinner" aria-hidden="true" />}
-                    {draft[key] ? '更换' : '选择文件夹'}
-                  </button>
-                  <button type="button" className="settings-path-action settings-action ui-btn" disabled={busy || !draft[key]}
-                    aria-label={`打开${label}`} onClick={() => void actOnDirectory(key, 'open')}>
-                    {pathAction?.key === key && pathAction.action === 'open'
-                      ? <span className="ui-spinner" aria-hidden="true" />
-                      : <ExternalLink size={14} aria-hidden="true" />}打开文件夹
-                  </button>
-                </div>
-                <p id={`${key}-hint`} className="ui-hint">{hint}</p>
-              </div>)}
-            </div>
-          </section>
-          <section id="settings-appearance" aria-labelledby="settings-appearance-title" hidden={section !== 'appearance'}>
-            <div className="settings-card settings-theme-card">
-              <div className="settings-theme-heading">
-                <span className="settings-theme-icon"><Moon size={16} aria-hidden="true" /></span>
-                <div>
-                  <h3 id="settings-appearance-title">主题模式</h3>
-                  <p className="ui-hint">切换后立即生效</p>
-                </div>
-              </div>
-              <div className="settings-theme-options" role="radiogroup" aria-labelledby="settings-appearance-title">
-                {themeOptions.map(({ value, label, icon: Icon }) => <label className="settings-theme-option" key={value}>
-                  <input type="radio" name="theme" value={value} checked={theme === value}
-                    onChange={() => onThemeChange(value)} />
-                  <Icon size={16} aria-hidden="true" />
-                  {label}
-                </label>)}
-              </div>
-            </div>
-          </section>
-          <section id="settings-runtime" aria-labelledby="settings-runtime-title" hidden={section !== 'runtime'}>
-            <h3 id="settings-runtime-title" className="settings-section-title">推理</h3>
-            <div className="settings-card">
-              <div className="ui-field">
-                <label className="ui-label" htmlFor="engine">推理引擎</label>
-                <input className="ui-input" id="engine" readOnly value={initial.engine} placeholder="未配置 sd-cli"
-                  spellCheck={false} aria-describedby="engine-hint" />
-                <p className="ui-hint" id="engine-hint">{desktop ? '通过启动环境的 PLINTHARC_ENGINE 设置。' : '通过服务启动参数 --engine 设置。'}</p>
-              </div>
-              <div className="ui-field">
-                <label className="ui-label" htmlFor="backend">计算设备</label>
-                <input className="ui-input" id="backend" value={draft.backend} required spellCheck={false}
-                  disabled={saving} placeholder="如 cpu、MTL0 或 CUDA0" aria-describedby="backend-hint"
-                  onChange={(event) => setDraft({ ...draft, backend: event.target.value })} />
-                <p className="ui-hint" id="backend-hint">设备名称以 sd-cli --list-devices 输出为准。</p>
-              </div>
-            </div>
-          </section>
-        </div>
-        {(section !== 'appearance' || error) && <footer className="settings-footer">
-          {error && <Notice>{error}</Notice>}
-          {section !== 'appearance' && <div className="settings-actions">
-            <button type="button" className="settings-action settings-action--quiet ui-btn" onClick={onClose} disabled={busy}>取消</button>
-            <button type="submit" className="settings-action ui-btn" disabled={busy}>
-              {saving && <span className="ui-spinner" aria-hidden="true" />}保存设置
-            </button>
-          </div>}
-        </footer>}
-      </div>
-    </form>
-  </dialog>
-}
-
-function RunList({ runs, selectedId, onSelect, refreshing, onRefresh }: {
-  runs: Run[]; selectedId: string | null; onSelect(id: string): void; refreshing: boolean; onRefresh(): void
-}) {
-  return <>
-    <div className="panel-heading ui-card__header"><Clock3 size={17} /><h2 className="ui-card__title">运行历史</h2>
-      <button type="button" className="icon-button ui-icon-btn" onClick={onRefresh} disabled={refreshing} aria-label="刷新历史" title="刷新历史">{refreshing ? <span className="ui-spinner" aria-hidden="true" /> : <RefreshCw size={15} />}</button></div>
-    {runs.length ? <ul className="run-list">
-      {runs.map((run) => <li key={run.id}>
-        <button type="button" className={`run-row ui-card ui-card--interactive${run.id === selectedId ? ' is-selected' : ''}`} aria-pressed={run.id === selectedId} onClick={() => onSelect(run.id)}>
-          <div className="run-thumb">{run.status === 'succeeded' ? <img src={runImage(run)} alt="" loading="lazy" /> : <ImageIcon size={17} />}</div>
-          <div className="run-row-body"><strong title={runTitle(run)}>{runTitle(run)}</strong><span>{runSize(run) || '单张图片'}</span></div>
-          <Status value={run.status} />
-        </button>
-      </li>)}
-    </ul> : <div className="panel-empty ui-empty"><p className="ui-empty__desc">暂无运行记录</p></div>}
-  </>
-}
-
-function SelectedRun({ run, onReuse }: { run: Run; onReuse(): void }) {
-  const generation = run.report?.generation ?? run.request
-  return <section className="run-inspector" aria-labelledby="run-inspector-title">
-    <div className="run-inspector-heading"><h3 id="run-inspector-title" className="ui-card__title">运行详情</h3><Status value={run.status} /></div>
-    {generation && <dl className="run-data">
-      <div><dt>尺寸</dt><dd>{runSize(run)}</dd></div>
-      <div><dt>种子</dt><dd>{generation.seed}</dd></div>
-      {typeof run.report?.engine_ms === 'number' && <div><dt>推理耗时</dt><dd>{(run.report.engine_ms / 1000).toFixed(1)} 秒</dd></div>}
-    </dl>}
-    {run.error && <Notice>{run.error}</Notice>}
-    {generation && <div className="run-inspector-actions">
-      <button type="button" className="quiet-button ui-btn ui-btn--secondary" onClick={onReuse}><ArrowRight size={14} />用这些设置</button>
-      {run.status === 'succeeded' && <a className="quiet-button ui-btn ui-btn--secondary" href={runImage(run)} download="PlinthArc.png"><ArrowDownToLine size={14} />下载图片</a>}
-    </div>}
-  </section>
-}
-
-const numberFields = [
-  ['width', '宽度', 64, 2048, 32], ['height', '高度', 64, 2048, 32],
-  ['steps', '步数', 1, 50, 1], ['seed', '种子', 0, 4294967295, 1],
-] as const
-
-function ImageNodePanel({
-  node, run, canSubmit, confirming, submitting, issue, onDraft, onSubmit, onResult,
-}: {
-  node: ImageNode; run?: Run; canSubmit: boolean; confirming: boolean; submitting: boolean; issue: string
-  onDraft(draft: Draft): void; onSubmit(event: FormEvent<HTMLFormElement>): void; onResult(run: Run): void
-}) {
-  const { draft } = node
-  const working = submitting || run?.status === 'running'
-  return <article className="workflow-node-content workflow-image-node">
-    <div className="workflow-node__heading ui-card__header" data-workflow-drag-handle>
-      <ImageIcon size={17} aria-hidden="true" />
-      <h2 className="ui-card__title">图像生成</h2>
-      {run && <Status value={run.status} />}
-    </div>
-    <div className="workflow-node__scroll" data-workflow-interactive>
-      <form className="workflow-node__form" onSubmit={onSubmit}>
-        <div className="ui-field">
-          <label className="ui-label" htmlFor={`${node.id}-prompt`}>提示词</label>
-          <textarea className="ui-textarea" id={`${node.id}-prompt`} placeholder="描述你想生成的画面"
-            aria-label="提示词" value={draft.prompt} required={!confirming}
-            onChange={(event) => onDraft({ ...draft, prompt: event.target.value })} />
-        </div>
-        <div className="field-grid">
-          {numberFields.map(([key, label, min, max, step]) =>
-            <div className="ui-field" key={key}>
-              <label className="ui-label" htmlFor={`${node.id}-${key}`}>{label}</label>
-              <div className={key === 'seed' ? 'number-field ui-input-group' : 'number-field'}>
-                <input className="ui-input" id={`${node.id}-${key}`} type="number" required={!confirming}
-                  min={min} max={max} step={step} value={draft[key]}
-                  onChange={(event) => onDraft({ ...draft, [key]: event.target.value })} />
-                {key === 'seed' && <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost"
-                  title="随机种子" aria-label="随机种子"
-                  onClick={() => onDraft({ ...draft, seed: String(crypto.getRandomValues(new Uint32Array(1))[0]) })}><Dice5 size={15} /></button>}
-              </div>
-            </div>)}
-        </div>
-        <div className="toggle-label ui-label">
-          <span id={`${node.id}-offload-label`}>权重卸载到 CPU</span>
-          <button type="button" className="ui-switch" role="switch" aria-labelledby={`${node.id}-offload-label`}
-            aria-checked={draft.offload_to_cpu} onClick={() => onDraft({ ...draft, offload_to_cpu: !draft.offload_to_cpu })} />
-        </div>
-        <button className="ui-btn ui-btn--primary ui-btn--block" type="submit" formNoValidate={confirming} disabled={!canSubmit}>
-          {working ? <span className="ui-spinner" aria-hidden="true" /> : <Sparkles size={15} />}
-          {submitting ? '提交中' : confirming ? '确认上次提交' : working ? '生成中' : '生成图片'}
-        </button>
-        {issue && <Notice tone="warning">{issue}</Notice>}
-      </form>
-      {run?.status === 'succeeded' && <button type="button" className="workflow-node__result ui-btn ui-btn--secondary"
-        onClick={() => onResult(run)} aria-label="查看生成结果">
-        <img src={runImage(run)} alt="" loading="lazy" decoding="async" draggable={false} />
-        <span>查看生成结果</span><ArrowRight size={14} aria-hidden="true" />
-      </button>}
-      {run?.error && <div className="workflow-node__error"><Notice>{run.error}</Notice></div>}
-    </div>
-  </article>
-}
+import './nodes/widget-nodes.css'
 
 export default function App() {
+  const runtime = useWorkspaceRuntime()
   const [view, setView] = useState<WorkflowView>('create')
-  const [theme, setTheme] = useState<ThemePreference>(() => {
-    const saved = readLocal<ThemePreference>(themePreferenceKey)
-    return saved === 'light' || saved === 'dark' ? saved : 'system'
-  })
   const [graph, setGraph] = useState(() => loadWorkflow(readLocal(workflowKey), readLocal('plintharc-draft')))
-  const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsError, setSettingsError] = useState('')
-  const [runs, setRuns] = useState<Run[]>([])
-  const [historyReady, setHistoryReady] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [historyError, setHistoryError] = useState('')
-  const [pollError, setPollError] = useState('')
+  const [pluginsOpen, setPluginsOpen] = useState(false)
+  const pluginTrigger = useRef<HTMLButtonElement>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [submittingNode, setSubmittingNode] = useState<string | null>(null)
   const submissionLock = useRef(false)
   const [submitError, setSubmitError] = useState<{ nodeId: string; message: string } | null>(null)
   const [pending, setPending] = useState(initialSubmission)
+  const pendingTarget = pending?.next?.nodeId ?? pending?.nodeId
+  const [graphMessage, setGraphMessage] = useState('')
   const viewportCenter = useRef({ x: 445, y: 290 })
-
-  useLayoutEffect(() => {
-    const system = window.matchMedia('(prefers-color-scheme: dark)')
-    const sync = () => {
-      document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'dark' : 'light') : theme
-    }
-    sync()
-    if (theme !== 'system') return
-    system.addEventListener('change', sync)
-    return () => system.removeEventListener('change', sync)
-  }, [theme])
-
-  const loadSettings = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const next = await request<Settings>('/settings', { signal })
-      if (!signal?.aborted) {
-        setSettings(next)
-        setSettingsError('')
-      }
-    } catch (error) {
-      if (!signal?.aborted) setSettingsError(errorText(error))
-    }
-  }, [])
-
-  const loadRuns = useCallback(async (signal?: AbortSignal) => {
-    setRefreshing(true)
-    try {
-      const next = await request<Run[]>('/runs', { signal })
-      if (!signal?.aborted) {
-        setRuns((current) => next.map((run) => {
-          const existing = current.find((item) => item.id === run.id)
-          return run.status === 'running' && existing && existing.status !== 'running' ? existing : run
-        }))
-        setHistoryError('')
-        setHistoryReady(true)
-        setSelectedRunId((current) => current && next.some((run) => run.id === current) ? current : next[0]?.id ?? null)
-      }
-    } catch (error) {
-      if (!signal?.aborted) {
-        setHistoryReady(false)
-        setHistoryError(errorText(error))
-      }
-    } finally {
-      if (!signal?.aborted) setRefreshing(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadSettings(controller.signal)
-    void loadRuns(controller.signal)
-    return () => controller.abort()
-  }, [loadSettings, loadRuns])
 
   useEffect(() => { writeLocal(workflowKey, graph) }, [graph])
 
-  const runningIds = runs.filter((run) => run.status === 'running').map((run) => run.id).join(',')
-  useEffect(() => {
-    if (!runningIds) return
-    const controller = new AbortController()
-    const ids = runningIds.split(',')
-    let timer: ReturnType<typeof setTimeout>
-    async function poll() {
-      const results = await Promise.allSettled(ids.map((id) => request<Run>(runRoute(id), { signal: controller.signal })))
-      if (controller.signal.aborted) return
-      const updated = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
-      setRuns((current) => current.map((run) => run.status === 'running'
-        ? updated.find((next) => next.id === run.id) ?? run
-        : run))
-      setPollError(updated.length === ids.length ? '' : '运行状态读取中断，正在重试。')
-      timer = setTimeout(() => void poll(), 1200)
-    }
-    timer = setTimeout(() => void poll(), 1200)
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [runningIds])
-
-  const modelReady = Boolean(settings?.model_dir) && settings?.model_ready !== false
-  const engineReady = Boolean(settings?.engine) && settings?.engine_ready !== false
-  const configured = modelReady && engineReady && Boolean(settings?.output_dir && settings.backend)
-  const savedRun = runs.find((run) => run.id === selectedRunId)
-  const connectionMessage = settingsError || historyError || (runningIds && pollError)
-
-  function hasModel(node: ImageNode) {
-    return graph.edges.some((edge) => edge.target.nodeId === node.id)
+  function connectedModel(node: Pick<ImageNode, 'id'>) {
+    const source = sourceNode(graph, node.id, 'model')
+    return source?.kind === 'model' ? source : undefined
   }
 
-  function allowed(node: ImageNode) {
-    if (settingsError || !historyReady || refreshing || submittingNode || !configured || !hasModel(node)) return false
-    if (pending) return pending.nodeId === node.id
-    return !runningIds && Boolean(node.draft.prompt.trim())
+  function isModelReady(model: ModelNode) {
+    return model.model === modelId ? runtime.modelReady : runtime.modelOptions.some((option) => option.value === model.model)
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>, node: ImageNode) {
-    event.preventDefault()
-    if (!allowed(node) || submissionLock.current) return
-    const draft = node.draft
-    const generation: Generation = {
-      prompt: draft.prompt, width: Number(draft.width), height: Number(draft.height),
-      steps: Number(draft.steps), seed: Number(draft.seed), offload_to_cpu: draft.offload_to_cpu,
+  function selectedH3Model(node: VideoNode) {
+    const { draft } = node
+    if (node.wiringMode === 'explicit') {
+      const { components } = wiringFor(graph, node.id)
+      return runtime.h3Models?.find((model) => model.ready && Object.entries(components)
+        .every(([role, digest]) => model.components?.[role] === digest))
     }
-    const submission = pending ?? { body: JSON.stringify(generation), key: crypto.randomUUID(), nodeId: node.id }
-    submissionLock.current = true
-    setPending(submission)
+    if (draft.modelDigest) {
+      return runtime.h3Models?.find((item) => item.model_digest === draft.modelDigest && item.profile_id === draft.profileId)
+    }
+    return runtime.h3Models?.find((item) => item.ready && item.operations.includes(draft.operation)) ?? runtime.h3Models?.[0]
+  }
+
+  function nodeIssue(node: ImageNode | VideoNode): string {
+    const wiring = wiringError(graph, node)
+    if (wiring) return wiring
+    if (!node.draft.prompt.trim()) return '请填写提示词。'
+    if (node.kind === 'video') {
+      const input = wiringFor(graph, node.id).firstFrame
+      const model = selectedH3Model(node)
+      if (!model?.ready || runtime.h3ModelsError) return 'H3 模型或引擎未就绪。'
+      if (!model.operations.includes(input ? 'video.image_to_video@1' : node.draft.operation)) return '当前模型未登记此生成方式。'
+      if (!runtime.settings?.output_dir) return '请设置产物目录。'
+      if (input) {
+        const issue = nodeIssue(input)
+        if (issue) return '首帧 · 图像生成：' + issue
+      } else if (node.draft.operation === 'video.image_to_video@1' && !node.draft.firstFrame) return '请连接或选择首帧图片。'
+    } else {
+      const model = connectedModel(node)
+      if (node.wiringMode !== 'explicit' && (!model || !isModelReady(model))) return '请连接可用的模型。'
+      if (!runtime.generationReady || (node.wiringMode === 'explicit' && !runtime.modelReady)) return '请检查模型、引擎和产物目录设置。'
+    }
+    return ''
+  }
+
+  function allowed(node: ImageNode | VideoNode) {
+    if (runtime.settingsError || !runtime.historyReady || runtime.refreshing || submittingNode) return false
+    if (pending) return pendingTarget === node.id
+    return !runtime.runningIds && !nodeIssue(node)
+  }
+
+  function generationRequest(node: ImageNode | VideoNode) {
+    const resolved = wiringFor(graph, node.id)
+    const sampler = node.wiringMode === 'explicit' ? resolved.sampler : undefined
+    const wiring = sampler ? { components: resolved.components, sampler: sampler.method } : undefined
+    const steps = Number(sampler?.steps ?? node.draft.steps)
+    const seed = Number(sampler?.seed ?? node.draft.seed)
+    if (node.kind === 'video') {
+      const { draft } = node
+      const model = selectedH3Model(node)
+      const operation = resolved.firstFrame ? 'video.image_to_video@1' : draft.operation
+      return model ? {
+        model_digest: model.model_digest, profile_id: model.profile_id, operation,
+        inputs: operation === 'video.image_to_video@1' ? { first_frame: resolved.firstFrame ? '' : draft.firstFrame } : {},
+        params: {
+          prompt: draft.prompt, width: Number(draft.width), height: Number(draft.height), frames: Number(draft.frames),
+          steps, seed, fps: { numerator: 24, denominator: 1 },
+        },
+        ...(wiring && { wiring: { ...wiring, ...(draft.vramBudgetGib && { vram_budget_gib: draft.vramBudgetGib }) } }),
+      } : undefined
+    }
+    const { draft } = node
+    const chosen = connectedModel(node)?.model
+    return {
+      prompt: draft.prompt, width: Number(draft.width), height: Number(draft.height), steps, seed,
+      offload_to_cpu: draft.offload_to_cpu,
+      ...(wiring && { wiring: { ...wiring, ...(draft.weight_storage && { weight_storage: draft.weight_storage }) } }),
+      ...(chosen && chosen !== modelId && !wiring ? { plugin_id: chosen.slice('plugin:'.length) } : {}),
+    }
+  }
+
+  function planSubmission(node: ImageNode | VideoNode): Submission | undefined {
+    const generation = generationRequest(node)
+    if (!generation) return
+    const destination = { body: JSON.stringify(generation), key: crypto.randomUUID(), nodeId: node.id }
+    const input = node.kind === 'video' && wiringFor(graph, node.id).firstFrame
+    if (!input) return destination
+    const imageRequest = generationRequest(input)
+    const previous = runtime.runs.find((run) => run.id === input.runId && run.status === 'succeeded'
+      && run.report?.output_sha256 && sameImageRequest(run.request, imageRequest))
+    return {
+      nodeId: input.id, key: crypto.randomUUID(), body: JSON.stringify(imageRequest),
+      next: destination, sourceRunId: previous?.id,
+    }
+  }
+
+  function checkpoint(submission: Submission | null) {
     writeLocal(submissionKey, submission)
+    setPending(submission)
+  }
+
+  function observeRun(nodeId: string, run: Run) {
+    runtime.setRuns((current) => {
+      const known = current.find((item) => item.id === run.id)
+      const latest = known && known.status !== 'running' && run.status === 'running' ? known : run
+      return [latest, ...current.filter((item) => item.id !== run.id)]
+    })
+    setGraph((current) => {
+      const node = current.nodes.find((item) => item.id === nodeId)
+      return node?.kind === 'video' ? updateVideo(current, nodeId, { runId: run.id })
+        : node?.kind === 'image' ? updateImage(current, nodeId, { runId: run.id }) : current
+    })
+    runtime.setSelectedRunId(run.id)
+  }
+
+  async function runNode(node: ImageNode | VideoNode) {
+    if (!allowed(node) || submissionLock.current) return
+    const submission = pending ?? planSubmission(node)
+    if (!submission) return
+    submissionLock.current = true
+    checkpoint(submission)
     setSubmittingNode(node.id)
     setSubmitError(null)
     try {
-      const run = await request<Run>('/runs', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submission.key }, body: submission.body,
-      })
-      setPending(null)
-      writeLocal(submissionKey, null)
-      setRuns((current) => {
-        const known = current.find((item) => item.id === run.id)
-        const latest = known && known.status !== 'running' && run.status === 'running' ? known : run
-        return [latest, ...current.filter((item) => item.id !== run.id)]
-      })
-      setGraph((current) => updateImage(current, node.id, { runId: run.id }))
-      setSelectedRunId(run.id)
+      await executeSubmission<Run>(submission, checkpoint, observeRun)
+      checkpoint(null)
     } catch (error) {
       if (error instanceof RequestError && error.status >= 400 && error.status < 500 && error.status !== 408) {
-        setPending(null)
-        writeLocal(submissionKey, null)
+        checkpoint(null)
         setSubmitError({ nodeId: node.id, message: errorText(error) })
+        if (error.status === 409) { void runtime.loadCatalog(); void runtime.loadPlugins() }
       } else {
-        setSubmitError({ nodeId: node.id, message: '未收到提交回执。再次确认会沿用同一次提交。' })
+        setSubmitError({ nodeId: node.id, message: errorText(error) + '。可确认上次提交，继续同一任务。' })
       }
-      await loadRuns()
+      await runtime.loadRuns()
     } finally {
       submissionLock.current = false
       setSubmittingNode(null)
     }
   }
 
-  function addNode(kind: WorkflowKind, draft?: Draft, position?: { x: number; y: number }) {
+  function submit(event: FormEvent<HTMLFormElement>, node: ImageNode | VideoNode) {
+    event.preventDefault()
+    void runNode(node)
+  }
+
+  function addNode(kind: WorkflowKind, draft?: Draft | VideoDraft, position?: { x: number; y: number }) {
     const { x, y } = viewportCenter.current
     const offset = ((graph.nodes.length % 4) - 1) * 26
     const node = makeNode(kind, crypto.randomUUID(), position ?? { x: x - 130 + offset, y: y - 90 + offset }, draft)
@@ -556,20 +199,82 @@ export default function App() {
   }
 
   function reuse(run: Run) {
-    const generation = run.report?.generation ?? run.request
+    const req = run.request
+    if (req?.wiring) {
+      const { wiring } = req
+      const video = 'operation' in req
+      const params = video ? req.params : req
+      const position = { x: viewportCenter.current.x - 430, y: viewportCenter.current.y - 170 }
+      const branch = addBuiltinGraph({ version: 2, nodes: [], edges: [] }, video ? 'h3-12gb' : 'z-image', position,
+        [{ family: video ? 'h3' : 'z-image', components: wiring.components }])
+      const target = branch.nodes.find((n) => n.kind === 'video' || n.kind === 'image')!
+      for (const node of branch.nodes) {
+        if (node.kind === 'sampler') {
+          node.method = wiring.sampler === 'heun' ? 'heun' : 'euler'
+          node.steps = String(params.steps)
+          node.seed = String(params.seed)
+        } else if (node.kind === 'image' || node.kind === 'video') {
+          Object.assign(node.draft, {
+            prompt: params.prompt, width: String(params.width), height: String(params.height),
+            steps: String(params.steps), seed: String(params.seed),
+          })
+          if (node.kind === 'video' && video) Object.assign(node.draft, {
+            frames: String(req.params.frames), operation: req.operation, firstFrame: req.inputs.first_frame ?? '',
+            modelDigest: req.model_digest, profileId: req.profile_id, vramBudgetGib: wiring.vram_budget_gib,
+          })
+          if (node.kind === 'image' && !video) {
+            node.draft.offload_to_cpu = req.offload_to_cpu
+            node.draft.weight_storage = wiring.weight_storage
+          }
+        }
+      }
+      setGraph((g) => ({ ...g, nodes: [...g.nodes, ...branch.nodes], edges: [...g.edges, ...branch.edges] }))
+      setSelectedNodeId(target.id)
+      setSubmitError(null)
+      setView('create')
+      return
+    }
+    if (req && 'operation' in req) {
+      const { prompt, width, height, frames, steps, seed } = req.params
+      const draft = asVideoDraft({
+        prompt, width: String(width), height: String(height), frames: String(frames), steps: String(steps),
+        seed: String(seed), operation: req.operation, firstFrame: req.inputs.first_frame ?? '',
+        modelDigest: req.model_digest, profileId: req.profile_id,
+      })
+      const available = graph.nodes.filter((item) => item.kind === 'video' && !item.groupId && item.wiringMode !== 'explicit' && !wiringFor(graph, item.id).firstFrame)
+      const node = available.find((item) => item.id === selectedNodeId) ?? available[0]
+      if (node) {
+        setGraph((current) => updateVideo(current, node.id, { draft }))
+        setSelectedNodeId(node.id)
+        setView('create')
+      } else addNode('video', draft)
+      setSubmitError(null)
+      return
+    }
+    const generation = run.report?.generation ?? req
     if (!generation) return
     const draft = asDraft({
       ...generation, width: String(generation.width), height: String(generation.height),
       steps: String(generation.steps), seed: String(generation.seed),
-      offload_to_cpu: run.report?.offload_to_cpu ?? run.request?.offload_to_cpu,
+      offload_to_cpu: run.report?.offload_to_cpu ?? req?.offload_to_cpu,
     })
-    const image = graph.nodes.find((node) => node.kind === 'image' && node.id === selectedNodeId)
-      ?? graph.nodes.find((node) => node.kind === 'image')
-    if (image) {
-      setGraph((current) => updateImage(current, image.id, { draft }))
-      setSelectedNodeId(image.id)
-      setView('create')
-    } else addNode('image', draft)
+    const available = graph.nodes.filter((node) => node.kind === 'image' && !node.groupId && node.wiringMode !== 'explicit')
+    const image = available.find((node) => node.id === selectedNodeId) ?? available[0]
+    const savedModel = pluginModel(req?.plugin_id) ?? modelId
+    const { x, y } = viewportCenter.current
+    const target = image ?? makeNode('image', crypto.randomUUID(), { x: x - 90, y: y - 90 }, draft)
+    const attached = connectedModel(target)
+    const matching = attached?.model === savedModel ? attached
+      : graph.nodes.find((node) => node.kind === 'model' && node.model === savedModel)
+    const source = matching ?? makeNode('model', crypto.randomUUID(), { x: target.x - 320, y: target.y + 24 })
+    setGraph((current) => {
+      const next = image ? updateImage(current, target.id, { draft }) : { ...current, nodes: [...current.nodes, target] }
+      if (attached?.id === source.id) return next
+      const withSource = matching ? next : selectModel({ ...next, nodes: [...next.nodes, source] }, source.id, savedModel)
+      return connect(withSource, { nodeId: source.id, portId: 'model' }, { nodeId: target.id, portId: 'model' })
+    })
+    setSelectedNodeId(target.id)
+    setView('create')
     setSubmitError(null)
   }
 
@@ -578,10 +283,16 @@ export default function App() {
   }, [])
 
   function onConnect(source: WorkflowEndpoint, target: WorkflowEndpoint) {
-    setGraph((current) => connect(current, source, target))
+    const issue = connectError(graph, source, target)
+    setGraphMessage(issue ?? '')
+    if (!issue) setGraph((current) => connect(current, source, target))
   }
 
   function duplicateNode(node: WorkflowNode) {
+    if (node.kind === 'group') {
+      setGraph((current) => duplicateGroup(current, node.id, { x: node.x + 40, y: node.y + 40 }))
+      return
+    }
     const id = crypto.randomUUID()
     setGraph((current) => {
       const source = current.nodes.find((item) => item.id === node.id)
@@ -599,8 +310,9 @@ export default function App() {
   }
 
   function canDeleteNode(node: WorkflowNode) {
-    return pending?.nodeId !== node.id && submittingNode !== node.id
-      && (node.kind === 'model' || !runs.some((run) => run.id === node.runId && run.status === 'running'))
+    if (node.kind === 'group') return graph.nodes.filter((member) => member.groupId === node.id).every(canDeleteNode)
+    return pendingTarget !== node.id && pending?.nodeId !== node.id && submittingNode !== node.id
+      && !((node.kind === 'image' || node.kind === 'video') && runtime.runs.some((run) => run.id === node.runId && run.status === 'running'))
   }
 
   function deleteNode(node: WorkflowNode) {
@@ -610,63 +322,140 @@ export default function App() {
     setSubmitError((current) => current?.nodeId === node.id ? null : current)
   }
 
-  function renderNode(node: WorkflowNode) {
-    if (node.kind === 'model') return <article className="workflow-node-content workflow-model-node">
-      <div className="workflow-node__heading ui-card__header" data-workflow-drag-handle>
-        <Layers3 size={17} aria-hidden="true" /><h2 className="ui-card__title">模型</h2>
-      </div>
-      <div className="workflow-model-node__body">
-        <div className="ui-field">
-          <label className="ui-label" htmlFor={`model-${node.id}`}>选择模型</label>
-          <WorkspaceSelect id={`model-${node.id}`} label="选择模型" value={node.model} options={modelOptions} />
-        </div>
-        {modelReady
-          ? <span className="ui-badge ui-badge--success"><i className="ui-badge__dot" />模型已就绪</span>
-          : <button type="button" className="ui-btn ui-btn--link" onClick={() => setSettingsOpen(true)}>设置模型目录</button>}
-      </div>
-    </article>
-    const run = runs.find((item) => item.id === node.runId)
-    const issue = !hasModel(node) ? '将模型节点的输出连到此节点。'
-      : settings && !configured ? '请检查模型、引擎和产物目录设置。'
-        : submitError?.nodeId === node.id ? submitError.message : ''
-    return <ImageNodePanel node={node} run={run} canSubmit={allowed(node)} issue={issue}
-      submitting={submittingNode === node.id} confirming={pending?.nodeId === node.id}
-      onDraft={(draft) => setGraph((current) => updateImage(current, node.id, { draft }))}
-      onSubmit={(event) => void submit(event, node)}
-      onResult={(result) => { setSelectedRunId(result.id); setView('history') }} />
+  function modelResources(models: CatalogModel[] | null = runtime.catalog) {
+    return (models ?? []).filter((model) => model.ready && model.components).map((model) => ({
+      family: model.model_id === modelId ? 'z-image' as const : 'h3' as const, components: model.components!,
+    }))
   }
+
+  async function insertPreset(point: { x: number; y: number }) {
+    let models = runtime.catalog
+    if (modelResources(models).length < 2) {
+      try {
+        models = await request<CatalogModel[]>('/models')
+        runtime.setCatalog(models)
+        runtime.setH3ModelsError('')
+      } catch (error) {
+        setGraphMessage(errorText(error))
+      }
+    }
+    setGraph((g) => addBuiltinGraph(g, 'z-image-h3', point, modelResources(models)))
+  }
+
+  const visible = canvasGraph(graph)
 
   return <main className="workflow-app" aria-label="PlinthArc">
     <WorkflowCanvas
-      nodes={graph.nodes} edges={graph.edges} selectedId={selectedNodeId} renderNode={renderNode}
+      nodes={visible.nodes} edges={visible.edges}
+      library={{
+        templates: graph.templates ?? [],
+        onAddPreset: (point) => void insertPreset(point),
+        onAddComponent: (family, role, point) => {
+          const digest = modelResources().find((entry) => entry.family === family)?.components[role]
+          const node = makeComponent(family, role, crypto.randomUUID(), point, digest)
+          setGraph((g) => ({ ...g, nodes: [...g.nodes, node] }))
+        },
+        onAddSampler: (family, point) => {
+          const node = makeSampler(family, crypto.randomUUID(), point)
+          setGraph((g) => ({ ...g, nodes: [...g.nodes, node] }))
+        },
+        onInsertTemplate: (id, point) => setGraph((g) => addSavedGroup(g, id, point)),
+        canGroup: (ids) => ids.every((id) => graph.nodes.some((n) => n.id === id && !n.groupId && (n.kind !== 'group' || ids.length === 1))),
+        onSaveSelection: (ids, name) => setGraph((g) => {
+          if (ids.length === 1 && g.nodes.some((n) => n.id === ids[0] && n.kind === 'group')) return saveGroup(g, ids[0], name)
+          const grouped = groupNodes(g, ids, name)
+          const group = grouped.nodes.find((n) => n.kind === 'group' && !g.nodes.some((old) => old.id === n.id))
+          return group ? saveGroup(grouped, group.id) : g
+        }),
+      }}
+      selectedId={selectedNodeId}
+      renderNode={(node) => renderWorkflowNode(node, {
+        graph,
+        settings: runtime.settings,
+        catalog: runtime.catalog,
+        h3Models: runtime.h3Models,
+        h3ModelsError: runtime.h3ModelsError,
+        plugins: runtime.plugins,
+        pluginsError: runtime.pluginsError,
+        runs: runtime.runs,
+        modelOptions: runtime.modelOptions,
+        modelReady: runtime.modelReady,
+        generationReady: runtime.generationReady,
+        submittingNode,
+        pendingTarget,
+        submitError,
+        connectedModel,
+        isModelReady,
+        selectedH3Model,
+        nodeIssue,
+        allowed,
+        onSelectModel: (nodeId, model) => {
+          setGraph((current) => selectModel(current, nodeId, model))
+          if (graph.edges.some((edge) => edge.source.nodeId === nodeId && edge.target.nodeId === submitError?.nodeId)) {
+            setSubmitError(null)
+          }
+        },
+        onOpenSettings: () => setSettingsOpen(true),
+        onPatchComponent: (nodeId, patch) => setGraph((current) => ({
+          ...current,
+          nodes: current.nodes.map((existing) => existing.id === nodeId && existing.kind === 'component'
+            ? { ...existing, ...patch } : existing),
+        })),
+        onPatchSampler: (nodeId, patch) => setGraph((current) => ({
+          ...current,
+          nodes: current.nodes.map((existing) => existing.id === nodeId && existing.kind === 'sampler'
+            ? { ...existing, ...patch } : existing),
+        })),
+        onToggleGroup: (groupId) => setGraph((current) => toggleGroup(current, groupId)),
+        onUpdateImage: (nodeId, draft) => setGraph((current) => updateImage(current, nodeId, { draft })),
+        onUpdateVideo: (nodeId, draft) => {
+          setGraph((current) => updateVideo(current, nodeId, { draft }))
+          setSubmitError((current) => current?.nodeId === nodeId ? null : current)
+        },
+        onSubmit: submit,
+        onRunNode: (target) => { void runNode(target) },
+        onRefreshModels: () => { void runtime.loadCatalog() },
+        onOpenResult: (runId) => { runtime.setSelectedRunId(runId); setView('history') },
+      })}
       onSelect={setSelectedNodeId} onViewportChange={onViewportChange}
       onAddNode={(kind, position) => addNode(kind, undefined, position)}
       onCopyNode={duplicateNode} onDeleteNode={deleteNode} canDeleteNode={canDeleteNode}
-      onTogglePositionLock={(id) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) =>
-        node.id === id ? { ...node, positionLocked: !node.positionLocked } : node) }))}
-      onMove={(id, point) => setGraph((current) => ({ ...current, nodes: current.nodes.map((node) =>
-        node.id === id && !node.positionLocked ? { ...node, ...point } : node) }))}
+      onTogglePositionLock={(id) => setGraph((current) => ({
+        ...current,
+        nodes: current.nodes.map((node) => node.id === id ? { ...node, positionLocked: !node.positionLocked } : node),
+      }))}
+      onMove={(id, point) => setGraph((current) => moveNode(current, id, point))}
       onConnect={onConnect}
       onRemoveEdge={(id) => setGraph((current) => ({ ...current, edges: current.edges.filter((edge) => edge.id !== id) }))}
       empty={<div className="ui-empty"><p className="ui-empty__desc">右键画布或点击左侧加号添加节点。</p></div>}
     />
     <WorkflowToolbar view={view} onChangeView={setView} onOpenSettings={() => setSettingsOpen(true)}
+      onOpenPlugins={(trigger) => { pluginTrigger.current = trigger; setPluginsOpen(true); void runtime.loadPlugins() }}
       onAddNode={(kind) => addNode(kind)} />
-    {view === 'history' && <aside className="workflow-history side-panel ui-card" data-view="history" aria-label="运行历史">
-      <button className="workflow-history__close ui-icon-btn ui-icon-btn--sm" type="button"
-        onClick={() => setView('create')} aria-label="关闭历史"><X size={16} /></button>
-      <RunList runs={runs} selectedId={selectedRunId} onSelect={setSelectedRunId} refreshing={refreshing}
-        onRefresh={() => void loadRuns()} />
-      {savedRun?.status === 'succeeded' && <img className="workflow-history__preview" src={runImage(savedRun)} alt="生成结果" loading="lazy" />}
-      {savedRun && <SelectedRun run={savedRun} onReuse={() => reuse(savedRun)} />}
-    </aside>}
-    {connectionMessage && <div className="workflow-connection-notice"><Notice>{connectionMessage}
-      <button type="button" className="link-button ui-btn ui-btn--link" disabled={refreshing}
-        onClick={() => { void loadSettings(); void loadRuns() }}>重试连接</button>
+    {view === 'history' && <HistoryPanel
+      runs={runtime.runs} selectedId={runtime.selectedRunId} refreshing={runtime.refreshing}
+      onSelect={runtime.setSelectedRunId} onRefresh={() => void runtime.loadRuns()}
+      onReuse={reuse} onClose={() => setView('create')} />}
+    {graphMessage && <div className="workflow-connection-notice"><Notice>{graphMessage}
+      <button type="button" className="ui-btn ui-btn--link" onClick={() => setGraphMessage('')}>关闭</button></Notice></div>}
+    {runtime.connectionMessage && <div className="workflow-connection-notice"><Notice>{runtime.connectionMessage}
+      <button type="button" className="link-button ui-btn ui-btn--link" disabled={runtime.refreshing}
+        onClick={() => { void runtime.loadSettings(); void runtime.loadRuns() }}>重试连接</button>
     </Notice></div>}
-    {settingsOpen && <SettingsDialog initial={settings ?? defaultSettings} theme={theme}
-      onThemeChange={(value) => { setTheme(value); writeLocal(themePreferenceKey, value) }}
+    {settingsOpen && <SettingsDialog initial={runtime.settings ?? defaultSettings} theme={runtime.theme}
+      onThemeChange={runtime.changeTheme}
       onClose={() => setSettingsOpen(false)}
-      onSaved={(saved) => { setSettings(saved); setSettingsError(''); setSubmitError(null) }} />}
+      onSaved={(saved) => { runtime.setSettings(saved); runtime.setSettingsError(''); setSubmitError(null); void runtime.loadCatalog() }} />}
+    {pluginsOpen && <PluginManager plugins={runtime.plugins} loading={runtime.pluginsLoading} loadError={runtime.pluginsError}
+      onRefresh={() => void runtime.loadPlugins()}
+      onUpsert={(saved) => {
+        runtime.setPlugins((current) => [...(current ?? []).filter((plugin) => plugin.id !== saved.id), saved])
+        void runtime.loadPlugins()
+      }}
+      onRemove={(id) => {
+        runtime.setPlugins((current) => current?.filter((plugin) => plugin.id !== id) ?? null)
+        void runtime.loadPlugins()
+      }}
+      onClose={() => { setPluginsOpen(false); pluginTrigger.current?.focus({ preventScroll: true }) }} />}
   </main>
 }

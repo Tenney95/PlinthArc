@@ -1,0 +1,27 @@
+$base='http://127.0.0.1:8188'
+  $q=Invoke-RestMethod "$base/queue"
+  if(@($q.queue_running).Count -gt 0 -or @($q.queue_pending).Count -gt 0){throw 'ComfyUI queue is no longer idle'}
+  "queue running=$(@($q.queue_running).Count) pending=$(@($q.queue_pending).Count)"
+  $before=(Invoke-RestMethod "$base/system_stats").devices[0].vram_free
+  $reply=Invoke-WebRequest "$base/free" -Method Post -ContentType 'application/json' -Body '{"unload_models":true,"free_memory":true}'
+  "Comfy /free HTTP=$($reply.StatusCode)"
+  for($i=0;$i -lt 30;$i++){
+    Start-Sleep -Milliseconds 500
+    $after=(Invoke-RestMethod "$base/system_stats").devices[0].vram_free
+    if([int64]$after -gt [int64]$before + 1GB){break}
+  }
+  "Comfy reported free before=$before after=$after"
+  nvidia-smi --query-gpu=memory.used,memory.free --format=csv,noheader
+  $runs=Invoke-RestMethod 'http://127.0.0.1:10253/api/v1/runs'
+  $runs | ForEach-Object { "PlinthArc run=$($_.id) status=$($_.status)" }
+  git rev-parse --short HEAD
+  Get-Date -Format o
+  "N=$(Get-Random)"
+queue running=0 pending=0
+Comfy /free HTTP=200
+Comfy reported free before=4799962432 after=8525707584
+5616 MiB, 6381 MiB
+PlinthArc run=16592482-7797-468e-bcb8-5e0de695a6b0 status=running
+004c98e
+2026-11-30T12:34:34.9620718+08:00
+N=1656621635

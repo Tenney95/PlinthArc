@@ -1,0 +1,13 @@
+node target/verify/graph12gb-native-disk.mjs target/verify/graph12gb-browser-dist ("DISK-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=CE12FABB4398E30F183E6A3771E869E20A4D03E78EAFA9491956FD50E3E8CEC7 DATE=2026-11-30T12:12:43.4303599+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+LIVE_WEIGHT_SELECTOR [["按需从磁盘读取","true"],["驻留 CPU 内存","false"],["引擎默认","false"]]
+LIVE_ENCODER_CATALOG qwen3vl_4b_int8_convrot.safetensors · 2222222222 ; legacy Tongyi-MAI/Z-Image-Turbo · 7777777777
+LIVE_WEIGHT_REQUEST {"template":"DISK-1241281791","weight_storage":"disk","offload_to_cpu":false,"video_has_storage":false}
+LIVE_GROUP_RUN {"seed":376499476,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"DISK-1241281791"}
+RENDERER WebGPU
+LIVE_POINTER template dragged; prior invalid cable rejected; first-frame cable detached and restored; selected compatible encoder
+LIVE_LEGACY_CPU {"prompt":"DISK-1241281791","offload_to_cpu":true,"has_wiring":false}
+LIVE_LEGACY restored v1 model -> image; manual H3 first-frame upload ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+LIVE_BROWSER template H3 seven typed input links; saved selected compatible encoder; changed native sampler to Heun; Shift+pointer selected H3 and sampler; grouped two steps; independent instance; expanded/collapsed; reloaded template DISK-1241281791
+EXIT=0 SECONDS=5.889 NONCE=1292216808

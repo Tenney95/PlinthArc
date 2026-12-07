@@ -1,0 +1,8 @@
+cargo clippy --locked --all-targets -- -D warnings
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=616ED99C56449CE0B45ECE0431E97DA074DDB237D30FA38A3B9A15DC57287797 DATE=2026-11-30T11:36:08.1681622+08:00
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Checking plintharc v0.1.0 (D:\www\project\PlinthArc)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.80s
+EXIT=0 SECONDS=2.982 NONCE=1006727340

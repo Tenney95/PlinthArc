@@ -47,6 +47,8 @@
   --node-image-light: #4ade80;
   --node-image-bg: rgba(16, 185, 129, 0.15);
   --node-image-text: #34d399;
+  --node-video-light: #60a5fa;
+  --node-video-bg: rgba(59, 130, 246, 0.15);
   --success: #22c55e;
   --success-light: #4ade80;
   --success-bg: rgba(16, 185, 129, 0.15);
@@ -60,6 +62,7 @@
   --info-light: #60a5fa;
   --info-bg: rgba(59, 130, 246, 0.15);
   --media-well: rgba(0, 0, 0, 0.35);
+  --white-alpha-03: rgba(255, 255, 255, 0.03);
   --white-alpha-04: rgba(255, 255, 255, 0.04);
   --white-alpha-06: rgba(255, 255, 255, 0.06);
   --white-alpha-08: rgba(255, 255, 255, 0.08);
@@ -69,6 +72,7 @@
   --black-alpha-30: rgba(0, 0, 0, 0.30);
   --black-alpha-50: rgba(0, 0, 0, 0.50);
   --separator-color: rgba(232, 232, 237, 0.10);
+  --border-subtle: rgba(255, 255, 255, 0.06);
   --border-secondary: #3a3a4a;
   --border-focus: rgba(99, 102, 241, 0.40);
   --scrollbar-thumb: #3a3a50;
@@ -97,10 +101,6 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
   background: var(--theme-surface);
   border-left: 1px solid var(--theme-border);
 }
@@ -108,37 +108,32 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   position: sticky;
   z-index: 1;
   top: 0;
-  min-height: 48px;
   flex: none;
-  padding-inline: var(--ui-pad);
   background: var(--theme-surface);
 }
 .panel-heading > svg { color: var(--theme-text-muted); }
 .panel-heading .ui-icon-btn { margin-left: auto; }
-.field-grid { display: grid; gap: var(--ui-pad); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field-grid { display: grid; gap: var(--ui-pad-sm); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .number-field input { font-variant-numeric: tabular-nums; appearance: textfield; }
 .number-field input::-webkit-outer-spin-button, .number-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.number-field.ui-input-group .ui-input { height: calc(var(--ui-control-h) - 2px); }
+.number-field.ui-input-group .ui-input { height: calc(var(--ui-control-h-sm) - 2px); }
 .number-field .ui-icon-btn { align-self: center; margin-inline: 2px; }
 .toggle-label { display: flex; align-items: center; justify-content: space-between; min-height: 24px; cursor: pointer; }
 .notice { overflow-wrap: anywhere; white-space: pre-wrap; }
 .notice .link-button { margin-left: 6px; }
-.panel-empty { margin: var(--ui-pad); }
+.panel-empty { margin: var(--ui-pad-sm); }
 
-.run-list { display: grid; gap: 6px; margin: 0; padding: var(--ui-pad-sm); list-style: none; }
+.run-list { display: grid; gap: var(--ui-pad-sm); margin: 0; list-style: none; }
 .side-panel[data-view='history'] .run-list { min-height: 0; flex: 1; align-content: start; overflow-y: auto; }
-.run-row.ui-card { width: 100%; min-width: 0; flex-direction: row; align-items: center; gap: var(--ui-pad-sm); padding: var(--ui-pad-sm); text-align: left; }
+.run-row.ui-card { width: 100%; min-width: 0; flex-direction: row; align-items: center; gap: var(--ui-pad-sm); text-align: left; }
 .run-thumb { display: grid; flex: none; place-items: center; width: 38px; height: 38px; overflow: hidden; border-radius: var(--ui-radius-sm); background: var(--media-well); color: var(--theme-text-muted); }
 .run-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .run-row-body { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .run-row-body strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-font); font-weight: 600; }
 .run-row-body > span { color: var(--theme-text-muted); font-size: var(--ui-font-sm); }
 .run-status { flex: none; }
-.run-inspector { display: grid; flex: none; gap: var(--ui-pad-sm); padding: var(--ui-pad); border-top: 1px solid var(--separator-color); }
-.run-inspector-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--ui-pad-sm); }
+.run-inspector { display: grid; flex: none; gap: var(--ui-pad-sm); border-top: 1px solid var(--separator-color); }
 .run-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: var(--ui-pad-sm); }
 .run-data > div { display: grid; gap: 3px; }
 .run-data dt { color: var(--theme-text-muted); font-size: var(--ui-font-sm); }
 .run-data dd { font-size: var(--ui-font); font-variant-numeric: tabular-nums; }
-.run-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.run-inspector-actions a { text-decoration: none; }

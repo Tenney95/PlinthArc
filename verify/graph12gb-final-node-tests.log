@@ -1,0 +1,23 @@
+node --experimental-strip-types --test --test-reporter=spec ui\tests\workflow.test.mjs ui\tests\workflowExecution.test.mjs
+✔ the 12 GB preset streams image weights from disk and legacy CPU residency survives reload (5.7518ms)
+✔ legacy canvas preserves model binding, prompt, position, history and locks (0.3463ms)
+✔ a legacy image result can feed first_frame without disturbing its model package (0.2991ms)
+✔ Z → H3 template binds every real role, preserves edits, and rejects mismatched types (1.7052ms)
+✔ replacing a single input preserves sibling inputs and outputs and rejects cycles (0.6118ms)
+✔ collapsed group maps public ports to live members, survives reload and instantiates independent copies (2.4033ms)
+✔ two separate outputs can run independently after duplicating a group (1.2528ms)
+✔ sampler ranges and registration failures surface before submission (0.3995ms)
+✔ an interrupted video submission resumes with the frozen frame digest and original key (4.4346ms)
+✔ a completed source is reused and a changed PNG prevents video submission (0.7874ms)
+✔ a failed upstream job stops at the image node (0.3937ms)
+✔ image reuse compares effective inputs regardless of JSON key order (6.3795ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 362.0016
+
+EXIT=0 NONCE=7c81bbdc60c32de6 TIME=2026-11-30T12:32:42.260538+08:00 HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=7ce3db3cee4cada0170c8726dad270fff777ec5bca415b79ce4f583a134e9564 SECONDS=0.406

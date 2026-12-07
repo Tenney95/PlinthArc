@@ -1,0 +1,55 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.99s
+     Running unittests src\lib.rs (target\debug\deps\plintharc-2fada1e33c8c9b60.exe)
+
+running 1 test
+test h3::windows_job::closing_h3_job_terminates_its_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running unittests src\main.rs (target\debug\deps\plintharc-3bf2b699d2c00a04.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cli.rs (target\debug\deps\cli-ccc7842bebece647.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\h3_server.rs (target\debug\deps\h3_server-782c7914238aa8db.exe)
+
+running 3 tests
+H3_WIRING_NONCE=1400ba32-8613-4a36-a43f-05df392cc97f INVALID_SAMPLER=400 MISSING_AUDIO_VAE=400 RUNS=[]
+test h3_wire_errors_identify_the_port_before_any_run_is_created ... ok
+PREFLIGHT_NONCE=58874202-603b-4a00-9624-7f4af03324d4 MODELS=[] INVALID_ASSET=400 NO_MODEL=404 RUNS=[]
+test h3_preflight_rejects_invalid_input_without_scheduling_a_run ... ok
+ASSET_NONCE=a5d9f205-6bfe-4157-9a7a-53d0de2482e5 CONTENT_ID=2c56301fb82fd8fb6938491215d415d193bbce6bf6e06e7712361cda9613948e BYTES=147832 RANGE=206 FAILED_ASSET=404
+test h3_previews_use_content_ids_and_never_expose_failed_artifacts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.53s
+
+     Running tests\server.rs (target\debug\deps\server-6f994cac989fcdcc.exe)
+
+running 4 tests
+Arc plugin registry is unavailable: cannot read plugin registry
+Preserved unreadable registry input: {"incomplete-b5d9ab03-ccde-40a8-9a9b-76d51289337b":
+test malformed_plugin_registry_does_not_block_existing_app_routes ... ok
+test arc_settings_are_local_and_survive_a_server_restart ... ok
+Installed plugin API returned revision "plugin-smoke-b8d96dd2aca24db6aa5835ba16979cba" and digest "0823054b184ac78484d10e44b9463a17d0174c947774f13e2f6ee492b289f197"
+test local_model_plugins_can_be_managed_without_changing_source_files ... ok
+WIRING_NONCE=97577d29-d14f-40b5-b057-e194e34ec807 PORTS=3 ARGV_SAMPLER=heun REPLAY=200 CONFLICT=409
+test wired_image_requests_resolve_package_ports_and_bind_the_submission_key ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.28s
+
+   Doc-tests plintharc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,12 @@
+cargo test --locked --manifest-path ui/src-tauri/Cargo.toml
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+   Compiling plintharc-desktop v0.1.0 (D:\www\project\PlinthArc\ui\src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.81s
+     Running unittests src\main.rs (ui\src-tauri\target\debug\deps\plintharc_desktop-b3a6dfb5c401c274.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=116A08C7BDF9ADE964AF0FC5BDE0209197BB8372266E5AA2DBC324FEC157A289 TIME=2026-11-30T11:46:54.5411677+08:00 NONCE=1151090067
+EXIT=0 SECONDS=8.944

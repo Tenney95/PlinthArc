@@ -1,0 +1,7 @@
+$probeNonce=Get-Random; $tmp=Join-Path $PWD "verify/graph12gb-probe-$probeNonce.tmp"; [IO.File]::WriteAllText($tmp,'x'); [IO.File]::ReadAllText($tmp); [IO.File]::Delete($tmp); "CWD=$PWD"; "HEAD=$(git rev-parse HEAD)"; "TIME=$((Get-Date).ToString('o'))"; "NONCE=$probeNonce"; "EXIT=0"
+x
+CWD=D:\www\project\PlinthArc
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413
+TIME=2026-11-30T11:56:04.3151441+08:00
+NONCE=1005470686
+EXIT=0

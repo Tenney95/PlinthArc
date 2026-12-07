@@ -1,0 +1,10 @@
+node target/verify/graph12gb-native.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=101A841803618E219A4C13DC92F0F0D2CFDB861BD4D3435C53EAB245EE9E7981 DATE=2026-11-30T11:51:52.5053819+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+LIVE_ENCODER_CATALOG qwen3vl_4b_int8_convrot.safetensors · 2222222222 ; legacy Tongyi-MAI/Z-Image-Turbo · 7777777777
+LIVE_GROUP_RUN {"seed":235007533,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"GROUP-511324516"}
+RENDERER WebGPU
+LIVE_POINTER template dragged; prior invalid cable rejected; first-frame cable detached and restored; selected compatible encoder
+LIVE_LEGACY restored v1 model -> image; manual H3 first-frame upload ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+LIVE_BROWSER template H3 seven typed input links; saved selected compatible encoder; changed native sampler to Heun; Shift+pointer selected H3 and sampler; grouped two steps; independent instance; expanded/collapsed; reloaded template GROUP-511324516
+EXIT=0 SECONDS=6.768 NONCE=2052679072

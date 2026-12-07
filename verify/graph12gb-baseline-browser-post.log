@@ -1,0 +1,7 @@
+node target/verify/graph12gb-browser.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=5315C4654EA3BEE3CA9D005427C790E0151C969FC7DF54291E8CB7B8795A11F5 DATE=2026-11-30T11:48:24.7365656+08:00
+LIVE_GROUP_RUN {"seed":532035882,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"GROUP-1232197259"}
+LIVE_POINTER template dragged; prior invalid cable rejected; first-frame cable detached and restored; selected compatible encoder
+LIVE_LEGACY restored v1 model -> image; manual H3 first-frame upload ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+LIVE_BROWSER template H3 seven typed input links; saved selected compatible encoder; changed native sampler to Heun; Shift+pointer selected H3 and sampler; grouped two steps; independent instance; expanded/collapsed; reloaded template GROUP-1232197259
+EXIT=0 SECONDS=6.26 NONCE=1010342951

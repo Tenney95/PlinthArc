@@ -1,0 +1,21 @@
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.10s
+     Running tests\server.rs (target\debug\deps\server-6f994cac989fcdcc.exe)
+
+running 1 test
+
+thread 'wired_image_requests_resolve_package_ports_and_bind_the_submission_key' panicked at tests\server.rs:377:5:
+assertion `left == right` failed: catalog must expose actual component digests
+  left: Null
+ right: Object {"diffusion_model": String("ada42c5980f056051b81fd7321bed631436eb08e044820484dcee010035b3c74"), "text_encoder": String("ada42c5980f056051b81fd7321bed631436eb08e044820484dcee010035b3c74"), "vae": String("411a485216e432ece6b9af94fa32154cf79a2a56d4f81266baa50063f45092bd")}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test wired_image_requests_resolve_package_ports_and_bind_the_submission_key ... FAILED
+
+failures:
+
+failures:
+    wired_image_requests_resolve_package_ports_and_bind_the_submission_key
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--test server`

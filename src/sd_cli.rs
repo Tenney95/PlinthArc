@@ -1,4 +1,7 @@
-use crate::model::{self, ModelSummary};
+use crate::{
+    model::{self, ModelSummary, VerifiedModel},
+    plugins::InstalledPlugin,
+};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,6 +26,45 @@ pub struct Generation {
     pub height: u32,
     pub steps: u32,
     pub seed: u32,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct ImageInput {
+    #[serde(flatten)]
+    pub generation: Generation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wiring: Option<model::Wiring>,
+}
+
+impl ImageInput {
+    pub(crate) fn validate(&self, offload_to_cpu: bool) -> Result<()> {
+        self.generation.validate()?;
+        ensure!(
+            self.wiring
+                .as_ref()
+                .and_then(|w| w.vram_budget_gib)
+                .is_none(),
+            "wiring.vram_budget_gib is only supported by H3"
+        );
+        if let Some(storage) = self
+            .wiring
+            .as_ref()
+            .and_then(|w| w.weight_storage.as_deref())
+        {
+            ensure!(storage == "disk", "wiring.weight_storage must be disk");
+            ensure!(
+                !offload_to_cpu,
+                "wiring.weight_storage=disk conflicts with offload_to_cpu"
+            );
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct DiskWeightPlan {
+    params_backend: &'static str,
+    max_vram: String,
 }
 
 impl Generation {
@@ -56,7 +98,11 @@ pub struct Report {
     generation: Generation,
     cfg: u32,
     flow_shift: u32,
-    sampler: &'static str,
+    sampler: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wiring: Option<model::Wiring>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<DiskWeightPlan>,
     scheduler: &'static str,
     rng: &'static str,
     output: PathBuf,
@@ -75,8 +121,80 @@ pub fn generate(
     output: &Path,
     request: Generation,
 ) -> Result<Report> {
+    generate_from_manifest(
+        manifest,
+        engine,
+        backend,
+        offload_to_cpu,
+        output,
+        ImageInput {
+            generation: request,
+            wiring: None,
+        },
+    )
+}
+
+pub(crate) fn generate_from_manifest(
+    manifest: &Path,
+    engine: &Path,
+    backend: &str,
+    offload_to_cpu: bool,
+    output: &Path,
+    input: ImageInput,
+) -> Result<Report> {
+    generate_with_model(
+        Instant::now(),
+        || model::verify(manifest),
+        engine,
+        backend,
+        offload_to_cpu,
+        output,
+        input,
+    )
+}
+
+pub(crate) fn generate_with_plugin(
+    plugin: &InstalledPlugin,
+    engine: &Path,
+    backend: &str,
+    offload_to_cpu: bool,
+    output: &Path,
+    request: Generation,
+) -> Result<Report> {
     let started = Instant::now();
-    request.validate()?;
+    let model = model::verify_package(&plugin.directory)?;
+    ensure!(
+        model.summary.model_digest == plugin.id,
+        "the installed plugin's model manifest has changed"
+    );
+    generate_with_model(
+        started,
+        || Ok(model),
+        engine,
+        backend,
+        offload_to_cpu,
+        output,
+        ImageInput {
+            generation: request,
+            wiring: None,
+        },
+    )
+}
+
+fn generate_with_model(
+    started: Instant,
+    verify_model: impl FnOnce() -> Result<VerifiedModel>,
+    engine: &Path,
+    backend: &str,
+    offload_to_cpu: bool,
+    output: &Path,
+    input: ImageInput,
+) -> Result<Report> {
+    input.validate(offload_to_cpu)?;
+    let ImageInput {
+        generation: request,
+        wiring,
+    } = input;
     ensure!(
         output
             .extension()
@@ -107,7 +225,11 @@ pub fn generate(
         .filter_map(|line| line.split_once('\t'))
         .find(|(id, _)| id.eq_ignore_ascii_case(backend))
         .with_context(|| format!("backend {backend:?} was not listed by sd-cli:\n{devices}"))?;
-    let model = model::verify(manifest)?;
+    let model = verify_model()?;
+    if let Some(wiring) = &wiring {
+        wiring.validate(&model.summary.digests())?;
+    }
+    let sampler = wiring.as_ref().map_or(SAMPLER, |w| w.sampler.as_str());
     fs::write(staging.path().join("prompt.txt"), &request.prompt)?;
     model.check_components_unchanged()?;
     let preflight_ms = started.elapsed().as_millis();
@@ -132,7 +254,7 @@ pub fn generate(
         ])
         .args([
             "--sampling-method",
-            SAMPLER,
+            sampler,
             "--scheduler",
             SCHEDULER,
             "--rng",
@@ -151,7 +273,26 @@ pub fn generate(
         .arg("--seed")
         .arg(request.seed.to_string())
         .arg("--disable-image-metadata");
-    if offload_to_cpu {
+    let memory = wiring
+        .as_ref()
+        .and_then(|w| w.weight_storage.as_deref())
+        .map(|_| DiskWeightPlan {
+            params_backend: "disk",
+            // An explicit device budget makes the planner split Qwen3 before allocation.
+            max_vram: if backend.eq_ignore_ascii_case("CPU") {
+                "2".to_owned()
+            } else {
+                format!("{}=2", backend.to_ascii_lowercase())
+            },
+        });
+    if let Some(plan) = &memory {
+        command.args([
+            "--params-backend",
+            plan.params_backend,
+            "--max-vram",
+            &plan.max_vram,
+        ]);
+    } else if offload_to_cpu {
         command.arg("--offload-to-cpu");
     } else {
         command.args(["--auto-fit", "on"]);
@@ -187,7 +328,9 @@ pub fn generate(
         generation: request,
         cfg: CFG,
         flow_shift: FLOW_SHIFT,
-        sampler: SAMPLER,
+        sampler: sampler.to_owned(),
+        wiring,
+        memory,
         scheduler: SCHEDULER,
         rng: RNG,
         output,

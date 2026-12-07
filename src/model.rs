@@ -2,14 +2,14 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, File, Metadata},
     io::{self, Read, Seek, Write},
     path::{Component as PathComponent, Path, PathBuf},
 };
 
 const MODEL_ID: &str = "Tongyi-MAI/Z-Image-Turbo";
-const PIPELINE_ID: &str = "z-image-turbo";
+pub(crate) const PIPELINE_ID: &str = "z-image-turbo";
 pub const OPERATION: &str = "image.text_to_image@1";
 const ROLES: [Role; 3] = [Role::DiffusionModel, Role::TextEncoder, Role::Vae];
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
@@ -88,6 +88,73 @@ pub struct ModelSummary {
     pub variant: String,
     pub model_digest: String,
     components: Vec<Component>,
+}
+
+pub(crate) type ComponentDigests = BTreeMap<String, String>;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wiring {
+    components: ComponentDigests,
+    pub sampler: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_storage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vram_budget_gib: Option<u32>,
+}
+
+impl Wiring {
+    pub(crate) fn validate(&self, expected: &ComponentDigests) -> Result<()> {
+        ensure!(
+            matches!(self.sampler.as_str(), "euler" | "heun"),
+            "wiring.sampler must be euler or heun"
+        );
+        for (role, digest) in expected {
+            let selected = self
+                .components
+                .get(role)
+                .with_context(|| format!("wiring.components.{role} is not connected"))?;
+            ensure!(
+                selected == digest,
+                "wiring.components.{role} does not match the registered component"
+            );
+        }
+        for role in self.components.keys() {
+            ensure!(
+                expected.contains_key(role),
+                "wiring.components.{role} is not a port on this model"
+            );
+        }
+        Ok(())
+    }
+}
+
+impl ModelSummary {
+    pub(crate) fn digests(&self) -> ComponentDigests {
+        self.components
+            .iter()
+            .map(|c| (c.role.id().to_owned(), c.sha256.clone()))
+            .collect()
+    }
+
+    pub(crate) fn component_names(&self) -> BTreeMap<&str, String> {
+        component_names(
+            self.components
+                .iter()
+                .map(|c| (c.role.id(), c.path.as_path())),
+        )
+    }
+}
+
+pub(crate) fn component_names<'a>(
+    paths: impl Iterator<Item = (&'a str, &'a Path)>,
+) -> BTreeMap<&'a str, String> {
+    paths
+        .filter_map(|(role, path)| {
+            path.file_name()
+                .map(|name| (role, name.to_string_lossy().into_owned()))
+        })
+        .collect()
 }
 
 pub struct VerifiedModel {
@@ -207,7 +274,62 @@ pub fn create(
 }
 
 pub fn verify(path: &Path) -> Result<VerifiedModel> {
+    verify_model(path, None)
+}
+
+pub(crate) fn manifest_summary(path: &Path) -> Result<ModelSummary> {
+    let (_, manifest, digest) = read_manifest(path, None)?;
+    Ok(manifest.into_summary(digest))
+}
+
+impl Manifest {
+    fn into_summary(self, model_digest: String) -> ModelSummary {
+        ModelSummary {
+            model_id: self.model_id,
+            revision: self.revision,
+            variant: self.variant,
+            model_digest,
+            components: self.components,
+        }
+    }
+}
+
+pub(crate) fn verify_package(directory: &Path) -> Result<VerifiedModel> {
+    verify_model(&directory.join("model.json"), Some(directory))
+}
+
+pub(crate) fn check_package(directory: &Path, expected_digest: &str) -> Result<()> {
+    let (path, manifest, model_digest) =
+        read_manifest(&directory.join("model.json"), Some(directory))?;
+    ensure!(
+        model_digest == expected_digest,
+        "model manifest has changed"
+    );
+    let root = path
+        .parent()
+        .context("model manifest has no parent directory")?;
+    for component in &manifest.components {
+        let resolved = resolve_component(root, &component.path)?;
+        ensure!(
+            fs::metadata(&resolved)?.len() == component.bytes,
+            "size mismatch for {}",
+            component.id
+        );
+    }
+    Ok(())
+}
+
+fn read_manifest(
+    path: &Path,
+    package_directory: Option<&Path>,
+) -> Result<(PathBuf, Manifest, String)> {
     let path = path.canonicalize().context("cannot open model manifest")?;
+    if let Some(directory) = package_directory {
+        ensure!(
+            path.starts_with(directory),
+            "model manifest must stay inside the package directory"
+        );
+    }
     let metadata = fs::metadata(&path)?;
     ensure!(
         metadata.is_file() && metadata.len() <= MAX_MANIFEST_BYTES,
@@ -224,6 +346,12 @@ pub fn verify(path: &Path) -> Result<VerifiedModel> {
     let manifest: Manifest = serde_json::from_slice(&original)
         .with_context(|| format!("invalid model manifest {}", path.display()))?;
     validate_manifest(&manifest)?;
+    let model_digest = format!("{:x}", Sha256::digest(&original));
+    Ok((path, manifest, model_digest))
+}
+
+fn verify_model(path: &Path, package_directory: Option<&Path>) -> Result<VerifiedModel> {
+    let (path, manifest, model_digest) = read_manifest(path, package_directory)?;
     let root = path
         .parent()
         .context("model manifest has no parent directory")?;
@@ -255,13 +383,7 @@ pub fn verify(path: &Path) -> Result<VerifiedModel> {
         .try_into()
         .map_err(|_| anyhow::anyhow!("expected three verified components"))?;
     Ok(VerifiedModel {
-        summary: ModelSummary {
-            model_id: manifest.model_id,
-            revision: manifest.revision,
-            variant: manifest.variant,
-            model_digest: format!("{:x}", Sha256::digest(&original)),
-            components: manifest.components,
-        },
+        summary: manifest.into_summary(model_digest),
         diffusion_model,
         text_encoder,
         vae,
@@ -341,7 +463,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<()> {
     Ok(())
 }
 
-fn resolve_component(root: &Path, path: &Path) -> Result<PathBuf> {
+pub(crate) fn resolve_component(root: &Path, path: &Path) -> Result<PathBuf> {
     ensure!(
         !path.as_os_str().is_empty()
             && path
@@ -365,6 +487,10 @@ fn resolve_component(root: &Path, path: &Path) -> Result<PathBuf> {
 pub(crate) fn hash_file(path: &Path) -> Result<(u64, String)> {
     let (metadata, digest) = hash(path, None)?;
     Ok((metadata.len(), digest))
+}
+
+pub(crate) fn hash_safetensors(path: &Path) -> Result<(Metadata, String)> {
+    hash(path, Some(Format::Safetensors))
 }
 
 fn hash(path: &Path, format: Option<Format>) -> Result<(Metadata, String)> {

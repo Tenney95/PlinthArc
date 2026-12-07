@@ -1,0 +1,53 @@
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.41s
+     Running unittests src\lib.rs (target\debug\deps\plintharc-2fada1e33c8c9b60.exe)
+
+running 1 test
+test h3::windows_job::closing_h3_job_terminates_its_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running unittests src\main.rs (target\debug\deps\plintharc-3bf2b699d2c00a04.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cli.rs (target\debug\deps\cli-ccc7842bebece647.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\h3_server.rs (target\debug\deps\h3_server-782c7914238aa8db.exe)
+
+running 3 tests
+PREFLIGHT_NONCE=0ace2fe1-63ba-4d99-b94f-aebca126d794 MODELS=[] INVALID_ASSET=400 NO_MODEL=404 RUNS=[]
+test h3_preflight_rejects_invalid_input_without_scheduling_a_run ... ok
+H3_WIRING_NONCE=c6cceee6-dc40-4788-a09c-6f8033136e01 INVALID_SAMPLER=400 MISSING_AUDIO_VAE=400 UNSUPPORTED_STORAGE=400 RUNS=[]
+test h3_wire_errors_identify_the_port_before_any_run_is_created ... ok
+ASSET_NONCE=ac3cd9aa-5e0f-4760-aac5-897d995186f0 CONTENT_ID=2c56301fb82fd8fb6938491215d415d193bbce6bf6e06e7712361cda9613948e BYTES=147832 RANGE=206 FAILED_ASSET=404
+test h3_previews_use_content_ids_and_never_expose_failed_artifacts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests\server.rs (target\debug\deps\server-6f994cac989fcdcc.exe)
+
+running 4 tests
+Arc plugin registry is unavailable: cannot read plugin registry
+Preserved unreadable registry input: {"incomplete-80f98730-e806-467e-b2f0-2bd446adaf04":
+test malformed_plugin_registry_does_not_block_existing_app_routes ... ok
+test arc_settings_are_local_and_survive_a_server_restart ... ok
+Installed plugin API returned revision "plugin-smoke-ec8e5667a1024b3b8f4e5fea60682afb" and digest "3ac2335cac7787ad572c807a723c96588b8f61824e045262796ba0e25dd7e851"
+test local_model_plugins_can_be_managed_without_changing_source_files ... ok
+WIRING_NONCE=09c5f8a6-3e21-4f7f-b750-d606b91b4d8e PORTS=3 ARGV_SAMPLER=heun PARAMS_BACKEND=disk MAX_VRAM=0 LEGACY_CPU=ok LEGACY_AUTO=ok REPLAY=200 CONFLICT=409
+test wired_image_requests_resolve_package_ports_and_bind_the_submission_key ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+   Doc-tests plintharc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

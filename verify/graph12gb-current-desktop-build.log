@@ -1,0 +1,6 @@
+cargo build --locked --manifest-path ui/src-tauri/Cargo.toml --target-dir target/verify/canvas-menu-cargo
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+   Compiling plintharc-desktop v0.1.0 (D:\www\project\PlinthArc\ui\src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.50s
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=116A08C7BDF9ADE964AF0FC5BDE0209197BB8372266E5AA2DBC324FEC157A289 TIME=2026-11-30T11:47:08.1594610+08:00 NONCE=490745747
+EXIT=0 SECONDS=13.605

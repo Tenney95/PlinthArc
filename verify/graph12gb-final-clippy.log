@@ -1,0 +1,4 @@
+cargo clippy --locked --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+
+EXIT=0 NONCE=e78fde8e02a3f018 TIME=2026-11-30T12:32:44.772169+08:00 HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=7ce3db3cee4cada0170c8726dad270fff777ec5bca415b79ce4f583a134e9564 SECONDS=0.297

@@ -1,0 +1,15 @@
+node target/verify/graph12gb-browser.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=8C5BB227B81959F2A85C6FE367A6F8EAB5C557E12656ECAA09967369F37DB715 DATE=2026-11-30T11:45:15.6974716+08:00
+LIVE_GROUP_RUN {"seed":838500446,"sampler":"heun","imageSha":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","template":"GROUP-361407807"}
+file:///D:/www/project/PlinthArc/target/verify/graph12gb-browser.mjs:138
+    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text)
+                                      ^
+
+Error: TypeError: Cannot read properties of undefined (reading 'name')
+    at <anonymous>:3:92
+    at <anonymous>:3:98
+    at evalPage (file:///D:/www/project/PlinthArc/target/verify/graph12gb-browser.mjs:138:39)
+    at async file:///D:/www/project/PlinthArc/target/verify/graph12gb-browser.mjs:299:18
+
+Node.js v22.18.0
+EXIT=1 SECONDS=2.325 NONCE=350295047

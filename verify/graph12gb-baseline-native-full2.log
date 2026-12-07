@@ -1,0 +1,12 @@
+node target/verify/graph12gb-native.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=8C5BB227B81959F2A85C6FE367A6F8EAB5C557E12656ECAA09967369F37DB715 DATE=2026-11-30T11:45:44.0679925+08:00
+file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:19
+  throw new Error('Timed out waiting for ' + label)
+        ^
+
+Error: Timed out waiting for headless Chrome DevTools
+    at ensure (file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:19:9)
+    at async file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:103:22
+
+Node.js v22.18.0
+EXIT=1 SECONDS=11.135 NONCE=300658847

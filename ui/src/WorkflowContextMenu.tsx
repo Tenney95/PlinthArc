@@ -40,7 +40,7 @@ export function WorkflowContextMenu({ x, y, label, children, onDismiss }: Props)
     }
   }, [x, y, label])
 
-  return createPortal(<div ref={menu} className="workflow-context-menu ui-menu" role="group" aria-label={label}
+  return createPortal(<div ref={menu} className="workflow-context-menu ui-menu ui-pad-sm" role="group" aria-label={label}
     onContextMenu={(event) => event.preventDefault()}
     onBlur={(event) => {
       if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) onDismiss(false)

@@ -1,0 +1,13 @@
+2026-11-30T03:44:28.641Z command "D:\\Program Files\\nodejs\\node.exe D:\\www\\project\\PlinthArc\\target\\verify\\live-composition.mjs http://127.0.0.1:19399 1158960895"
+2026-11-30T04:02:26.665Z catalog [{"model":"MiniMaxAI/MiniMax-H3","ready":true,"roles":["audio_vae","diffusion_model","embeddings_connectors","text_encoder","video_vae"]},{"model":"Tongyi-MAI/Z-Image-Turbo","ready":true,"roles":["diffusion_model","text_encoder","vae"]}]
+2026-11-30T04:02:26.830Z loaded frontend "/assets/index-CwtOVHuy.js"
+file:///D:/www/project/PlinthArc/target/verify/live-composition.mjs:33
+  throw new Error('Timeout ' + label)
+        ^
+
+Error: Timeout visible samplers
+    at wait (file:///D:/www/project/PlinthArc/target/verify/live-composition.mjs:33:9)
+    at async file:///D:/www/project/PlinthArc/target/verify/live-composition.mjs:127:3
+
+Node.js v22.18.0
+EXIT=1 HEAD=004c98e NONCE=1158960895 UTC=2026-11-30T04:02:42.0850857Z

@@ -1,0 +1,8 @@
+cargo build --release --locked
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=616ED99C56449CE0B45ECE0431E97DA074DDB237D30FA38A3B9A15DC57287797 DATE=2026-11-30T11:36:08.1966755+08:00
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.76s
+EXIT=0 SECONDS=0.842 NONCE=1905799744

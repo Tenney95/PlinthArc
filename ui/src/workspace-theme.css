@@ -4,9 +4,11 @@
   --glass-blur-md: 16px;
   --glass-blur-lg: 24px;
   --floating-surface-bg: color-mix(in srgb, var(--theme-surface) 60%, transparent);
-  --glass-bevel-border: linear-gradient(160deg, var(--white-alpha-15), var(--white-alpha-04));
-  --glass-shadow-floating: 0 1px 2px var(--black-alpha-30), 0 12px 32px var(--black-alpha-30);
-  --glass-shadow-menu: 0 2px 8px var(--black-alpha-30), 0 12px 40px var(--black-alpha-50);
+  --glass-bevel-border: linear-gradient(160deg, rgb(255 255 255 / 18%), rgb(255 255 255 / 9%) 36%, var(--white-alpha-04));
+  --glass-bevel-inset: inset 0 1px 0 var(--white-alpha-10), inset 0 0 0 1px rgb(255 255 255 / 2.5%);
+  --glass-shadow-floating: 0 1px 2px rgb(0 0 0 / 42%), 0 12px 32px rgb(0 0 0 / 38%), var(--glass-bevel-inset);
+  --glass-shadow-menu: 0 2px 8px rgb(0 0 0 / 28%), 0 12px 40px rgb(0 0 0 / 48%), var(--glass-bevel-inset);
+  --glass-shadow-panel: 0 8px 24px rgb(0 0 0 / 32%), 0 24px 64px rgb(0 0 0 / 48%), var(--glass-bevel-inset);
 }
 
 :root:not([data-theme='dark']) {
@@ -35,6 +37,8 @@
   --node-image-light: #23937A;
   --node-image-text: #23937A;
   --node-image-bg: rgba(110, 203, 170, 0.20);
+  --node-video-light: #3B7EC4;
+  --node-video-bg: rgba(127, 187, 242, 0.20);
   --success: #6ECBAA;
   --success-light: #23937A;
   --success-bg: rgba(110, 203, 170, 0.20);
@@ -48,6 +52,7 @@
   --info-light: #3B7EC4;
   --info-bg: rgba(127, 187, 242, 0.20);
   --media-well: color-mix(in srgb, var(--theme-text) 6%, var(--theme-card));
+  --white-alpha-03: rgba(51, 54, 77, 0.03);
   --white-alpha-04: rgba(51, 54, 77, 0.04);
   --white-alpha-06: rgba(51, 54, 77, 0.06);
   --white-alpha-08: rgba(51, 54, 77, 0.07);
@@ -55,13 +60,41 @@
   --white-alpha-12: rgba(51, 54, 77, 0.11);
   --white-alpha-15: rgba(51, 54, 77, 0.14);
   --separator-color: rgba(37, 42, 56, 0.18);
+  --border-subtle: rgba(37, 42, 56, 0.12);
   --border-secondary: #C7D0DF;
   --border-focus: rgba(83, 104, 214, 0.52);
   --scrollbar-thumb: #B3BDCE;
   --floating-surface-bg: color-mix(in srgb, var(--theme-surface) 70%, transparent);
   --glass-bg: color-mix(in srgb, var(--theme-surface) 95%, transparent);
   --glass-bevel-border: linear-gradient(160deg, var(--theme-surface), var(--white-alpha-08) 42%, var(--white-alpha-15));
-  --glass-shadow-floating: 0 1px 2px var(--white-alpha-08), 0 12px 32px var(--white-alpha-12);
-  --glass-shadow-menu: 0 2px 8px var(--white-alpha-06), 0 12px 40px var(--white-alpha-12);
+  --glass-bevel-inset:
+    inset 0 1px 0 color-mix(in srgb, var(--theme-surface) 82%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--theme-surface) 38%, transparent);
+  --glass-shadow-floating: 0 1px 2px var(--white-alpha-08), 0 12px 32px var(--white-alpha-10), var(--glass-bevel-inset);
+  --glass-shadow-menu: 0 2px 8px var(--white-alpha-06), 0 12px 40px var(--white-alpha-12), var(--glass-bevel-inset);
+  --glass-shadow-panel: 0 8px 24px var(--white-alpha-08), 0 24px 64px var(--white-alpha-15), var(--glass-bevel-inset);
   --minimap-mask: color-mix(in srgb, var(--theme-text) 14%, transparent);
+}
+
+.glass-bevel {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--glass-bevel-bg, var(--glass-bg)), var(--glass-bevel-bg, var(--glass-bg))) padding-box,
+    var(--glass-bevel-border) border-box;
+  box-shadow: var(--glass-bevel-shadow, var(--glass-shadow-menu));
+}
+
+.glass-bevel--floating {
+  --glass-bevel-bg: var(--floating-surface-bg);
+  --glass-bevel-shadow: var(--glass-shadow-floating);
+  backdrop-filter: blur(var(--glass-blur-md));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bevel { --glass-bevel-bg: var(--theme-surface); backdrop-filter: none; }
+  .ui-dialog-surface::backdrop { backdrop-filter: none; }
+}
+
+@media (prefers-contrast: more) {
+  .glass-bevel { border-color: var(--border-secondary); }
 }

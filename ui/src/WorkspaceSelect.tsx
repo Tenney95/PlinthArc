@@ -98,7 +98,7 @@ export function WorkspaceSelect<T extends string>({
     choices[index]?.focus()
   }
 
-  return <div className={`ui-select${compact ? ' ui-select--sm' : ''}`}>
+  return <div className={`ui-select ui-select--custom${compact ? ' ui-select--sm' : ''}`}>
     <button ref={trigger} id={id} type="button" className="ui-select__trigger" disabled={disabled}
       aria-label={label} aria-haspopup="listbox" aria-expanded={expanded} aria-controls={expanded ? menuId : undefined}
       onClick={() => setOpen((current) => !current)} onKeyDown={(event) => {
@@ -107,7 +107,7 @@ export function WorkspaceSelect<T extends string>({
         event.stopPropagation()
         setOpen(true)
       }}>
-      <span>{options.find((option) => option.value === value)?.label ?? value}</span>
+      <span className="ui-select__trigger-text">{options.find((option) => option.value === value)?.label ?? value}</span>
       <ChevronDown size={compact ? 12 : 14} className="ui-select__chevron" aria-hidden="true" />
     </button>
     {expanded && createPortal(<div ref={menu} id={menuId} role="listbox" tabIndex={-1} aria-label={label}

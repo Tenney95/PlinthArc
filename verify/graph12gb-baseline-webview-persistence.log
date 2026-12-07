@@ -1,0 +1,6 @@
+node target/verify/graph12gb-native-restart.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=5315C4654EA3BEE3CA9D005427C790E0151C969FC7DF54291E8CB7B8795A11F5 DATE=2026-11-30T11:50:45.5846192+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+RENDERER WebGPU
+LIVE_DESKTOP_RESTART {"firstPid":50532,"secondPid":52384,"template":"GROUP-1633048463","found":true,"groups":3,"templates":1}
+EXIT=0 SECONDS=4.884 NONCE=1974719700

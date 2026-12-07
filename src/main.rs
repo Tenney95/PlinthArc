@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use clap::{Args, Parser, Subcommand};
-use plintharc::{model, sd_cli, server};
+use plintharc::{h3, h3_model, model, sd_cli, server};
 use std::{
     io::{self, Write},
     path::PathBuf,
@@ -28,6 +28,12 @@ enum Command {
     Verify { manifest: PathBuf },
     /// Generate and verify one PNG with a local sd-cli executable
     Generate(Generate),
+    /// Register an existing MiniMax H3 component tree without copying weights
+    RegisterH3 {
+        root: PathBuf,
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+    },
     /// Serve the Arc interface and its API over loopback
     Serve(Serve),
 }
@@ -151,6 +157,20 @@ fn main() -> Result<()> {
                 seed: args.seed,
             },
         )?)?,
+        Command::RegisterH3 { root, data_dir } => {
+            let data_dir = match data_dir {
+                Some(path) => path,
+                None => server::default_data_dir()?,
+            };
+            let _owner = server::lock_data_dir(&data_dir)?;
+            let model = h3_model::register(&data_dir, &root)?;
+            print_json(&serde_json::json!({
+                "model_digest": model.model_digest,
+                "model_id": model.model_id,
+                "variant": model.variant,
+                "profile_id": h3::PROFILE_ID,
+            }))?;
+        }
         Command::Serve(args) => {
             let local = server::LocalServer::bind(server::ServerConfig {
                 port: args.port,

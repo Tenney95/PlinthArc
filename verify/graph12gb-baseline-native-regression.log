@@ -1,0 +1,29 @@
+node target/verify/graph12gb-native.mjs target/verify/graph12gb-browser-dist ("GROUP-" + (Get-Random))
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=E8DDCE5597013AA3E93EB498A3FEFD63B522D88B6609FC2A2DE09B4395C096B4 DATE=2026-11-30T11:47:18.0447977+08:00
+ISOLATED_WEBVIEW2 origin=http://127.0.0.1:38314 intercepted /api/v1/*; fake engine; CDP 38315
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
++ []
+- [
+-   '0a05a6f1-81f8-40a8-b7b9-af65112e2f68',
+-   'c28ad78b-6416-494f-9966-d09fb23c9402'
+- ]
+
+    at file:///D:/www/project/PlinthArc/target/verify/graph12gb-native.mjs:273:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [],
+  expected: [
+    '0a05a6f1-81f8-40a8-b7b9-af65112e2f68',
+    'c28ad78b-6416-494f-9966-d09fb23c9402'
+  ],
+  operator: 'deepStrictEqual'
+}
+
+Node.js v22.18.0
+EXIT=1 SECONDS=2.727 NONCE=909280388

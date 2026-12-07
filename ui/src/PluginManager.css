@@ -1,0 +1,42 @@
+.plugin-manager {
+  width: min(820px, calc(100vw - 28px));
+  height: min(600px, calc(100dvh - 28px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.plugin-manager[open] { display: flex; flex-direction: column; }
+.plugin-manager__header { flex: none; border-bottom: 1px solid var(--theme-border); }
+.plugin-manager__navigation { flex-wrap: wrap; }
+.plugin-manager__search { width: min(240px, 100%); min-width: 0; }
+.plugin-manager__body { flex: 1; min-height: 0; }
+.plugin-manager__panel[hidden] { display: none; }
+.plugin-manager__confirm-actions { flex: none; flex-wrap: wrap; }
+
+.plugin-manager__table-wrap { max-height: min(360px, 54dvh); }
+.plugin-manager__table { min-width: 280px; table-layout: fixed; }
+.plugin-manager__table thead { position: sticky; z-index: 1; top: 0; background: var(--theme-surface); }
+.plugin-manager__table th:first-child { width: 68px; }
+.plugin-manager__table th:last-child { width: 92px; }
+.plugin-manager__table td { overflow-wrap: anywhere; }
+.plugin-manager__table td > :is(strong, code, span:not(.ui-badge)) { display: block; }
+.plugin-manager__table .ui-badge { margin-top: 4px; white-space: normal; }
+
+.plugin-manager__directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ui-pad-sm);
+}
+.plugin-manager__install-button { align-self: end; }
+
+@media (max-width: 530px) {
+  .plugin-manager__search { width: 100%; }
+  .plugin-manager__table th:first-child { width: 52px; }
+  .plugin-manager__table th:last-child { width: 58px; }
+  .plugin-manager__directory { grid-template-columns: minmax(0, 1fr); }
+  .plugin-manager__directory .ui-btn { justify-self: start; }
+  .plugin-manager__confirmation,
+  .plugin-manager [role='alert'] { flex-wrap: wrap; }
+}

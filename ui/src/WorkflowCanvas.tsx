@@ -1,10 +1,11 @@
 import { fitCamera, zoomAt, type Camera, type GpuCanvas as CanvasInstance } from 'gpucanvas'
 import { CanvasNode, GpuCanvas } from 'gpucanvas/react'
 import { Copy, EyeOff, Lock, LockOpen, Minus, Plus, Scan, Trash2 } from 'lucide-react'
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { WorkflowContextMenu } from './WorkflowContextMenu'
 import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import { WorkspaceSelect } from './WorkspaceSelect'
+import { WorkflowLibrary, type WorkflowLibraryActions } from './WorkflowLibrary'
 import type { WorkflowKind } from './workflow'
 import './WorkflowCanvas.css'
 
@@ -41,6 +42,7 @@ type Props<T extends WorkflowCanvasNode> = {
   onConnect: (source: WorkflowEndpoint, target: WorkflowEndpoint) => void
   onRemoveEdge: (id: string) => void
   onViewportChange?: (center: Point) => void
+  library?: WorkflowLibraryActions
   empty?: ReactNode
 }
 
@@ -120,7 +122,8 @@ function boundsOf(boxes: readonly Box[]): Box {
 
 function portPoint(node: WorkflowCanvasNode, direction: Direction, index: number): Point {
   const count = (direction === 'input' ? node.inputs : node.outputs)?.length ?? 1
-  const first = Math.min(PORT_TOP, node.height / 2)
+  const baseTop = node.kind === 'group' ? 106 : PORT_TOP
+  const first = Math.min(baseTop, node.height / 2)
   const gap = Math.min(PORT_GAP, (node.height - PORT_SIZE / 2 - first) / Math.max(1, count - 1))
   return {
     x: node.x + (direction === 'input' ? PORT_SIZE / 2 : node.width - PORT_SIZE / 2),
@@ -178,7 +181,7 @@ function inMap(box: Box, frame: MapFrame): Box {
 
 export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   nodes, edges, renderNode, selectedId, onSelect, onMove, onAddNode, onCopyNode, onTogglePositionLock,
-  onDeleteNode, canDeleteNode, onConnect, onRemoveEdge, onViewportChange, empty,
+  onDeleteNode, canDeleteNode, onConnect, onRemoveEdge, onViewportChange, library, empty,
 }: Props<T>) {
   const edgeHitClip = useId()
   const minimapMask = useId()
@@ -189,6 +192,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const canvas = useRef<CanvasInstance | null>(null)
   const [savedCamera] = useState(readCamera)
   const initialFit = useRef(savedCamera !== null)
+  const fitInsertedGraph = useRef(false)
   const currentCamera = useRef(savedCamera ?? START_CAMERA)
   const writeTimer = useRef<number | undefined>(undefined)
   const pointerSession = useRef<AbortController | null>(null)
@@ -204,12 +208,17 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [wire, setWire] = useState<{ endpoint: WorkflowEndpoint; direction: Direction; point: Point } | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [multiSelection, setMultiSelection] = useState<string[]>([])
   const [handMode, setHandMode] = useState(false)
   const [panning, setPanning] = useState(false)
   const [frozenMap, setFrozenMap] = useState<MapFrame | null>(null)
   const minimapDrag = useRef<{ pointerId: number; frame: MapFrame; offset: Point; moved: boolean } | null>(null)
 
   const displayedNodes = nodes.map((node) => moving?.id === node.id ? { ...node, ...moving.point } : node)
+  const selected = !selectedId ? [] : multiSelection.includes(selectedId)
+    ? multiSelection.filter((id) => nodes.some((node) => node.id === id))
+    : nodes.some((node) => node.id === selectedId) ? [selectedId] : []
   const ports = displayedNodes.flatMap((node) => [
     ...node.inputs?.map((port, index) => ({ port, index, direction: 'input' as const })) ?? [],
     ...node.outputs?.map((port, index) => ({ port, index, direction: 'output' as const })) ?? [],
@@ -431,6 +440,15 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     })
   }
 
+  const fitCurrentGraph = useEffectEvent(() => {
+    if (canvas.current?.surface.isConnected) fit(canvas.current)
+  })
+  useEffect(() => {
+    if (!fitInsertedGraph.current) return
+    fitInsertedGraph.current = false
+    fitCurrentGraph()
+  }, [nodes])
+
   function handleReady(instance: CanvasInstance) {
     canvas.current = instance
     setUsesGpu(instance.mode === 'gpu')
@@ -487,9 +505,16 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     }, options)
   }
 
-  function chooseNode(node: WorkflowCanvasNode) {
+  function chooseNode(node: WorkflowCanvasNode, toggle = false) {
     setSelectedEdge(null)
-    onSelect(node.id)
+    if (toggle && library) {
+      const next = selected.includes(node.id) ? selected.filter((id) => id !== node.id) : [...selected, node.id]
+      setMultiSelection(next)
+      onSelect(next.at(-1) ?? null)
+    } else {
+      setMultiSelection([])
+      onSelect(node.id)
+    }
   }
 
   function openContextMenu(anchor: Point, position: Point, element: Element | null) {
@@ -500,9 +525,10 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     setArmed(null)
     setSelectedEdge(null)
     if (node && origin) {
-      onSelect(node.id)
+      if (!selected.includes(node.id)) chooseNode(node)
       setContextMenu({ kind: 'node', anchor, origin, id: node.id })
     } else {
+      setMultiSelection([])
       onSelect(null)
       setContextMenu({ kind: 'pane', anchor, origin: backdrop, position })
     }
@@ -545,6 +571,12 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     if (event.button !== 0 || !event.isPrimary) return
     const target = event.target as Element
     if (target.closest('.workflow-port')) return
+    if (event.shiftKey && library && !target.closest('button, input, textarea, select')) {
+      event.preventDefault()
+      chooseNode(node, true)
+      event.currentTarget.focus({ preventScroll: true })
+      return
+    }
     chooseNode(node)
     const control = target.closest('button, input, select, textarea, a, label, [contenteditable], [data-workflow-interactive]')
     if (control && !target.closest('[data-workflow-drag-handle]')) return
@@ -575,12 +607,12 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       onMove(node.id, { x: node.x + direction.x * distance, y: node.y + direction.y * distance })
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      chooseNode(node)
+      chooseNode(node, event.shiftKey)
     }
   }
 
   function join(first: PortPosition, second: PortPosition) {
-    if (!compatible(first, second)) return false
+    if (first.direction === second.direction) return false
     const [source, target] = first.direction === 'output' ? [first.endpoint, second.endpoint] : [second.endpoint, first.endpoint]
     onConnect(source, target)
     setArmed(null)
@@ -614,7 +646,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       let nearest: PortPosition | undefined
       let distance = Math.max(PORT_SIZE / 2, 14 / (canvas.current?.getCamera().zoom ?? 1))
       for (const candidate of ports) {
-        if (!compatible(port, candidate)) continue
+        if (port.direction === candidate.direction) continue
         const delta = Math.hypot(candidate.point.x - point.x, candidate.point.y - point.y)
         if (delta < distance) {
           nearest = candidate
@@ -628,6 +660,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   function chooseEdge(id: string) {
     setSelectedEdge(id)
     setArmed(null)
+    setMultiSelection([])
     onSelect(null)
   }
 
@@ -707,6 +740,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
         if (!(event.target as Element).closest('.workflow-node, .workflow-edge__hit')) {
           setArmed(null)
           setSelectedEdge(null)
+          setMultiSelection([])
           onSelect(null)
         }
       }}>
@@ -714,10 +748,15 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           atlasLayers={3} onCameraChange={handleCamera} onReady={handleReady}>
           {displayedNodes.map((node, index) => (
             <CanvasNode key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}>
-              <div className={`ui-card workflow-node${selectedId === node.id ? ' is-selected' : ''}${moving?.id === node.id ? ' is-moving' : ''}`}
+              <div className={`ui-card workflow-node${selected.includes(node.id) ? ' is-selected' : ''}${moving?.id === node.id ? ' is-moving' : ''}`}
                 data-node-id={node.id} data-kind={node.kind} data-position-locked={node.positionLocked || undefined}
-                role="group" tabIndex={0} aria-description={node.positionLocked ? '位置已锁定' : undefined}
-                aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : '工作流节点'}
+                data-port-list={Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0) > 1 || undefined}
+                style={{ '--workflow-port-rows': Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0) } as CSSProperties}
+                role="group" tabIndex={0} aria-description={[
+                  node.positionLocked && '位置已锁定', selected.includes(node.id) && '已选中', library && '按 Shift 加回车切换多选',
+                ].filter(Boolean).join('。') || undefined}
+                aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : node.kind === 'video' ? 'H3 视频生成节点' : '工作流节点'}
+                aria-labelledby={['component', 'sampler'].includes(node.kind) ? node.id + '-component-title' : undefined}
                 onPointerDown={(event) => startNode(event, node)} onKeyDown={(event) => moveNodeWithKeys(event, node)}>
                 {renderNode(nodes[index])}
                 {ports.filter((port) => port.endpoint.nodeId === node.id).map((port) => (
@@ -728,7 +767,9 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                     aria-label={`${port.port.label ?? port.port.id}${port.direction === 'input' ? '输入' : '输出'}`}
                     aria-pressed={origin?.direction === port.direction && sameEndpoint(origin.endpoint, port.endpoint)}
                     title={`${port.port.label ?? port.port.id} · ${port.direction === 'input' ? '输入' : '输出'}`}
-                    onPointerDown={(event) => startPort(event, port)} onClick={(event) => pressPort(port, event.detail)} />
+                    onPointerDown={(event) => startPort(event, port)} onClick={(event) => pressPort(port, event.detail)}>
+                    <span className="workflow-port__label" aria-hidden="true">{port.port.label ?? port.port.id}</span>
+                  </button>
                 ))}
               </div>
             </CanvasNode>
@@ -745,7 +786,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               <mask id={gridMask} x="0" y="0" width="100%" height="100%" maskUnits="userSpaceOnUse">
                 <rect width="100%" height="100%" fill="white" />
                 <g transform={worldTransform}>
-                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={12} fill="black" />)}
+                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={20} fill="black" />)}
                 </g>
               </mask>
             </>}
@@ -777,12 +818,21 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
         </svg>
       </div>
 
+      {library && <WorkflowLibrary actions={{ ...library, onAddPreset: (point) => {
+        fitInsertedGraph.current = true
+        library.onAddPreset(point)
+        setLibraryOpen(false)
+      } }} selected={selected} open={libraryOpen} setOpen={setLibraryOpen}
+        center={{ x: view.x + view.width / 2, y: view.y + view.height / 2 }} dropAt={worldAt} />}
       {contextMenu && (contextMenu.kind === 'pane' || contextNode) &&
         <WorkflowContextMenu {...contextMenu.anchor} label={contextNode ? '节点操作' : '添加节点'} onDismiss={closeContextMenu}>
-          {contextMenu.kind === 'pane' ? <WorkflowNodeOptions onSelect={(kind) => {
+          {contextMenu.kind === 'pane' ? <><WorkflowNodeOptions onSelect={(kind) => {
             closeContextMenu(true)
             onAddNode(kind, contextMenu.position)
-          }} /> : contextNode && <>
+          }} />{library && <button type="button" className="ui-menu__item" onClick={() => {
+            closeContextMenu(true)
+            setLibraryOpen(true)
+          }}><Plus size={16} aria-hidden="true" />打开节点库</button>}</> : contextNode && <>
             <button type="button" className="ui-menu__item" onClick={() => {
               closeContextMenu(true)
               onCopyNode(contextNode)
@@ -792,7 +842,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               onTogglePositionLock(contextNode.id)
             }}>{contextNode.positionLocked ? <><LockOpen size={16} aria-hidden="true" />解锁位置</>
               : <><Lock size={16} aria-hidden="true" />锁定位置</>}</button>
-            <button type="button" className="ui-menu__item workflow-context-menu__delete" disabled={!canDeleteNode(contextNode)}
+            <div className="ui-menu__sep" aria-hidden="true" />
+            <button type="button" className="ui-menu__item is-danger" disabled={!canDeleteNode(contextNode)}
               title={canDeleteNode(contextNode) ? undefined : '节点正在提交或生成'} onClick={() => {
                 closeContextMenu(true, true)
                 onDeleteNode(contextNode)
@@ -805,7 +856,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
         type="button" aria-label="删除连线" onClick={() => removeEdge(selectedConnection.id)}><Trash2 size={13} aria-hidden="true" />删除连线</button>}
 
       <div className="workflow-canvas__navigation">
-        <svg ref={minimap} className="workflow-canvas__minimap" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+        <svg ref={minimap} className="workflow-canvas__minimap glass-bevel glass-bevel--floating" viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
           role="group" aria-label="小地图" tabIndex={0}
           onPointerDown={startMinimap} onPointerMove={moveMinimap} onPointerUp={endMinimap}
           onPointerCancel={endMinimap} onLostPointerCapture={endMinimap}
@@ -826,8 +877,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           <rect className="workflow-canvas__minimap-mask" width={MAP_WIDTH} height={MAP_HEIGHT} mask={`url(#${minimapMask})`} />
           <rect className="workflow-canvas__minimap-view" {...mapView} rx={6} vectorEffect="non-scaling-stroke" />
         </svg>
-        <div className="workflow-canvas__zoom" role="group" aria-label="画布显示和缩放">
-          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--ghost"
+        <div className="workflow-canvas__zoom ui-pad-sm glass-bevel glass-bevel--floating" role="group" aria-label="画布显示和缩放">
+          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost"
             aria-label={gridAction} aria-pressed={display.showGrid} title={gridAction}
             onClick={() => setDisplay((current) => ({ ...current, showGrid: !current.showGrid }))}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
@@ -835,7 +886,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               <path d="M5 5h.01m7 0h.01m7 0h.01M5 12h.01m7 0h.01m7 0h.01M5 19h.01m7 0h.01m7 0h.01" />
             </svg>
           </button>
-          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--ghost"
+          <button type="button" className="workflow-canvas__display-button ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost"
             aria-label={edgeControl.action} title={`连线类型：${edgeControl.label} → ${edgeControl.action}`}
             onClick={() => {
               if (edgeControl.next === 'hidden') setSelectedEdge(null)
@@ -847,7 +898,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                 <path d={display.edgeMode === 'orthogonal' ? 'M4 18h8V6h8' : 'M4 20Q12 8 20 4'} />
               </svg>}
           </button>
-          <span className="workflow-canvas__tools-divider" aria-hidden="true" />
+          <span className="workflow-canvas__tools-divider ui-divider" aria-hidden="true" />
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="适配工作流" title="适配工作流"
             onClick={() => { if (canvas.current?.surface.isConnected) fit(canvas.current) }}><Scan size={14} aria-hidden="true" /></button>
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="缩小画布"

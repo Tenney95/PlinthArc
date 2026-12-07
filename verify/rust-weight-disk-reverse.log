@@ -1,0 +1,21 @@
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc\target\verify\graph-wiring-1796010062\disk-regression-8f90efe8c98144eba609d3a6c310fe1c)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.48s
+     Running tests\server.rs (target\verify\graph-wiring-1796010062\mutant-target\debug\deps\server-6f994cac989fcdcc.exe)
+
+running 1 test
+
+thread 'wired_image_requests_resolve_package_ports_and_bind_the_submission_key' panicked at tests\server.rs:486:5:
+assertion `left == right` failed
+  left: "cpu"
+ right: "disk"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test wired_image_requests_resolve_package_ports_and_bind_the_submission_key ... FAILED
+
+failures:
+
+failures:
+    wired_image_requests_resolve_package_ports_and_bind_the_submission_key
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.59s
+
+error: test failed, to rerun pass `--test server`

@@ -1,0 +1,22 @@
+node --experimental-strip-types --test --test-reporter=spec ui/tests/*.test.mjs
+✔ legacy canvas preserves model binding, prompt, position, history and locks (1.3206ms)
+✔ a legacy image result can feed first_frame without disturbing its model package (0.4373ms)
+✔ Z → H3 template binds every real role, preserves edits, and rejects mismatched types (3.2966ms)
+✔ replacing a single input preserves sibling inputs and outputs and rejects cycles (0.3427ms)
+✔ collapsed group maps public ports to live members, survives reload and instantiates independent copies (2.3412ms)
+✔ two separate outputs can run independently after duplicating a group (1.888ms)
+✔ sampler ranges and registration failures surface before submission (0.742ms)
+✔ an interrupted video submission resumes with the frozen frame digest and original key (4.5035ms)
+✔ a completed source is reused and a changed PNG prevents video submission (0.9145ms)
+✔ a failed upstream job stops at the image node (0.4887ms)
+✔ image reuse compares effective inputs regardless of JSON key order (6.6452ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 376.0064
+HEAD=004c98e751684b02792c30b7053c57a2f8f26413 TREE=116A08C7BDF9ADE964AF0FC5BDE0209197BB8372266E5AA2DBC324FEC157A289 TIME=2026-11-30T11:46:38.4680878+08:00 NONCE=141715939
+EXIT=0 SECONDS=0.472

@@ -1,0 +1,21 @@
+   Compiling plintharc v0.1.0 (D:\www\project\PlinthArc)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.42s
+     Running tests\h3_server.rs (target\debug\deps\h3_server-782c7914238aa8db.exe)
+
+running 1 test
+
+thread 'h3_wire_errors_identify_the_port_before_any_run_is_created' panicked at tests\h3_server.rs:321:9:
+assertion `left == right` failed: HTTP/1.1 422 Unprocessable Entity: Failed to deserialize the JSON body into the target type: wiring.vram_budget_gib: unknown field `vram_budget_gib`, expected one of `components`, `sampler`, `weight_storage` at line 1 column 396
+  left: 422
+ right: 400
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test h3_wire_errors_identify_the_port_before_any_run_is_created ... FAILED
+
+failures:
+
+failures:
+    h3_wire_errors_identify_the_port_before_any_run_is_created
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--test h3_server`
