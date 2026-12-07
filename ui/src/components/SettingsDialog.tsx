@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUpRight, Cpu, ExternalLink, FolderOpen, Info, LayoutTemplate, Monitor, Moon, Palette, Sun, X } from 'lucide-react'
+import { ArrowUpRight, Cpu, ExternalLink, FolderOpen, HardDriveDownload, Info, LayoutTemplate, Monitor, Moon, Palette, Sun, X } from 'lucide-react'
 import { chooseLocalDirectory, errorText, request } from '../api'
 import { isDesktop } from '../desktop'
 import type { DirectoryAction, DirectoryKey, Settings, SettingsInput, ThemePreference } from '../types'
@@ -25,10 +25,11 @@ function displayDirectoryPath(path: string) {
   return ordinary.slice(3).split('\\').some((part) => special.test(part)) ? path : ordinary
 }
 
-export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved }: {
+export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup, onClose, onSaved }: {
   initial: Settings
   theme: ThemePreference
   onThemeChange(value: ThemePreference): void
+  onOpenModelSetup?: (targetDir?: string) => void
   onClose(): void
   onSaved(value: Settings): void
 }) {
@@ -143,6 +144,27 @@ export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved
                 </div>
                 <p id={`${key}-hint`} className="ui-hint">{hint}</p>
               </div>)}
+              {onOpenModelSetup && <div className="ui-field">
+                <div className="settings-about-row">
+                  <div className="settings-about-meta">
+                    <span className="ui-label">模型安装引导</span>
+                    <p className="ui-hint">支持手动放置模型文件并自动校验登记，或在软件内使用国内加速源（HF-Mirror）直接下载。</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary ui-btn--sm"
+                    disabled={busy}
+                    onClick={() => {
+                      const dir = draft.model_dir
+                      onClose()
+                      onOpenModelSetup(dir)
+                    }}
+                  >
+                    <HardDriveDownload size={14} aria-hidden="true" />
+                    打开模型安装引导
+                  </button>
+                </div>
+              </div>}
             </div>
           </section>
           <section id="settings-appearance" aria-labelledby="settings-appearance-title" hidden={section !== 'appearance'}>

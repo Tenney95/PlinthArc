@@ -1,4 +1,5 @@
 use crate::{
+    model_setup::DownloadManager,
     pillars::{PillarContext, PillarError, PillarErrorKind, PillarRegistry},
     plugins::Registry,
     store::{Settings, Store},
@@ -11,13 +12,14 @@ use axum::{
 use std::{
     fs::File,
     path::PathBuf,
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
 pub(super) struct Core {
     pub(super) store: Mutex<Store>,
     pub(super) plugins: Option<Mutex<Registry>>,
     pub(super) pillars: PillarRegistry,
+    pub(super) downloads: Arc<DownloadManager>,
     pub(super) engine: Option<PathBuf>,
     pub(super) h3_engine_ready: OnceLock<()>,
     pub(super) data_dir: PathBuf,

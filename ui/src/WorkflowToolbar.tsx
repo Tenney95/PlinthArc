@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Blocks, Clock3, LayoutTemplate, MousePointer2, Plus, Settings2 } from 'lucide-react'
+import { Blocks, Clock3, HardDriveDownload, LayoutTemplate, MousePointer2, Plus, Settings2 } from 'lucide-react'
 import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import type { WorkflowKind } from './workflow'
 import './workspace-theme.css'
@@ -9,14 +9,16 @@ export type WorkflowView = 'create' | 'history'
 
 type WorkflowToolbarProps = {
   view: WorkflowView
+  needsModelSetup?: boolean
   onChangeView(view: WorkflowView): void
   onOpenSettings(): void
+  onOpenModelSetup(): void
   onOpenPlugins(trigger: HTMLButtonElement): void
   onAddNode(kind: WorkflowKind): void
 }
 
 export function WorkflowToolbar({
-  view, onChangeView, onOpenSettings, onOpenPlugins, onAddNode,
+  view, needsModelSetup, onChangeView, onOpenSettings, onOpenModelSetup, onOpenPlugins, onAddNode,
 }: WorkflowToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const toolbar = useRef<HTMLElement>(null)
@@ -79,6 +81,11 @@ export function WorkflowToolbar({
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="历史" title="历史"
         aria-pressed={view === 'history'} onClick={() => changeView('history')}>
         <Clock3 size={17} />
+      </button>
+      <button type="button" className="workflow-toolbar__setup-btn ui-icon-btn ui-icon-btn--ghost" aria-label="模型安装引导" title="模型安装引导（下载 / 手动放置）"
+        aria-haspopup="dialog" onClick={() => { setMenuOpen(false); onOpenModelSetup() }}>
+        <HardDriveDownload size={17} aria-hidden="true" />
+        {needsModelSetup && <span className="workflow-toolbar__setup-dot" aria-hidden="true" />}
       </button>
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="插件管理" title="插件管理"
         aria-haspopup="dialog" onClick={(event) => { setMenuOpen(false); onOpenPlugins(event.currentTarget) }}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorText, request, RequestError } from './api'
 import { Notice } from './components/Feedback'
 import { HistoryPanel } from './components/HistoryPanel'
+import { ModelSetupDialog } from './components/ModelSetupDialog'
 import { SettingsDialog } from './components/SettingsDialog'
 import { useWorkspaceRuntime } from './hooks/useWorkspaceRuntime'
 import { renderWorkflowNode } from './nodes/registry'
@@ -31,6 +32,9 @@ export default function App() {
   const [view, setView] = useState<WorkflowView>('create')
   const [graph, setGraph] = useState(() => loadWorkflow(readLocal(workflowKey), readLocal('plintharc-draft')))
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modelSetupOpen, setModelSetupOpen] = useState(false)
+  const [modelSetupDir, setModelSetupDir] = useState<string | undefined>(undefined)
+  const [setupBannerDismissed, setSetupBannerDismissed] = useState(false)
   const [pluginsOpen, setPluginsOpen] = useState(false)
   const pluginTrigger = useRef<HTMLButtonElement>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -343,6 +347,15 @@ export default function App() {
   }
 
   const visible = canvasGraph(graph)
+  const anyModelReady = runtime.modelReady
+    || Boolean(runtime.h3Models?.some((model) => model.ready))
+    || Boolean(runtime.plugins?.some((plugin) => plugin.enabled && plugin.available))
+  const needsModelSetup = runtime.settings !== null && !runtime.settingsError && !anyModelReady
+
+  function openModelSetup(dir?: string) {
+    setModelSetupDir(dir ?? runtime.settings?.model_dir ?? '')
+    setModelSetupOpen(true)
+  }
 
   return <main className="workflow-app" aria-label="PlinthArc">
     <WorkflowCanvas
@@ -429,9 +442,22 @@ export default function App() {
       onRemoveEdge={(id) => setGraph((current) => ({ ...current, edges: current.edges.filter((edge) => edge.id !== id) }))}
       empty={<div className="ui-empty"><p className="ui-empty__desc">右键画布或点击左侧加号添加节点。</p></div>}
     />
-    <WorkflowToolbar view={view} onChangeView={setView} onOpenSettings={() => setSettingsOpen(true)}
+    <WorkflowToolbar view={view} needsModelSetup={needsModelSetup} onChangeView={setView}
+      onOpenSettings={() => setSettingsOpen(true)}
+      onOpenModelSetup={() => openModelSetup()}
       onOpenPlugins={(trigger) => { pluginTrigger.current = trigger; setPluginsOpen(true); void runtime.loadPlugins() }}
       onAddNode={(kind) => addNode(kind)} />
+    {needsModelSetup && !setupBannerDismissed && !modelSetupOpen && !settingsOpen && (
+      <div className="workflow-setup-banner" role="status">
+        <span>尚未检测到可用模型：可在软件内通过国内加速镜像直接下载，或手动将权重放入指定目录。</span>
+        <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => openModelSetup()}>
+          模型安装引导
+        </button>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setSetupBannerDismissed(true)}>
+          稍后
+        </button>
+      </div>
+    )}
     {view === 'history' && <HistoryPanel
       runs={runtime.runs} selectedId={runtime.selectedRunId} refreshing={runtime.refreshing}
       onSelect={runtime.setSelectedRunId} onRefresh={() => void runtime.loadRuns()}
@@ -444,8 +470,17 @@ export default function App() {
     </Notice></div>}
     {settingsOpen && <SettingsDialog initial={runtime.settings ?? defaultSettings} theme={runtime.theme}
       onThemeChange={runtime.changeTheme}
+      onOpenModelSetup={(dir) => openModelSetup(dir)}
       onClose={() => setSettingsOpen(false)}
       onSaved={(saved) => { runtime.setSettings(saved); runtime.setSettingsError(''); setSubmitError(null); void runtime.loadCatalog() }} />}
+    {modelSetupOpen && <ModelSetupDialog
+      initialTargetDir={modelSetupDir}
+      onClose={() => setModelSetupOpen(false)}
+      onModelsChanged={() => {
+        setSubmitError(null)
+        void runtime.loadSettings()
+        void runtime.loadCatalog()
+      }} />}
     {pluginsOpen && <PluginManager plugins={runtime.plugins} loading={runtime.pluginsLoading} loadError={runtime.pluginsError}
       onRefresh={() => void runtime.loadPlugins()}
       onUpsert={(saved) => {

@@ -612,3 +612,83 @@ fn response_json(response: &str) -> Value {
     let (_, body) = response.split_once("\r\n\r\n").unwrap();
     serde_json::from_str(body).unwrap()
 }
+
+#[test]
+fn model_setup_guide_endpoints_work_and_enforce_origin() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let ui_dir = root.join("ui");
+    fs::create_dir(&ui_dir).unwrap();
+    fs::write(ui_dir.join("index.html"), "<title>Arc</title>").unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let server = LocalServer::bind(ServerConfig {
+        ui_dir,
+        data_dir: root.join("data"),
+        engine: None,
+        port: 0,
+    })
+    .unwrap();
+    let origin = server.origin().to_owned();
+    let running = runtime.spawn(server.run());
+
+    // 1. GET status returns CN mirror preset + both model packs
+    let status = send(&origin, "GET /api/v1/model-setup/status HTTP/1.1", "");
+    assert_status(&status, 200);
+    let body = response_json(&status);
+    assert_eq!(body["mirrors"][0]["id"], "hf-mirror");
+    assert_eq!(body["mirrors"][0]["base_url"], "https://hf-mirror.com");
+    assert_eq!(body["mirrors"][0]["recommended_for_cn"], true);
+    assert_eq!(body["packs"].as_array().unwrap().len(), 2);
+
+    // 2. Foreign origin rejected on mutating setup routes
+    let target_dir = root.join("my-models");
+    let foreign = send_json(
+        &origin,
+        "POST /api/v1/model-setup/init-dir HTTP/1.1",
+        "https://foreign.test",
+        &json!({ "target_dir": target_dir }),
+    );
+    assert_status(&foreign, 403);
+
+    // 3. Init-dir creates all expected subdirectories
+    let init = send_json(
+        &origin,
+        "POST /api/v1/model-setup/init-dir HTTP/1.1",
+        &origin,
+        &json!({ "target_dir": target_dir, "pack_id": "all" }),
+    );
+    assert_status(&init, 200);
+    assert!(target_dir.join("diffusion_models").is_dir());
+    assert!(target_dir.join("text_encoders").is_dir());
+    assert!(target_dir.join("clip_projections").is_dir());
+    assert!(target_dir.join("vae").is_dir());
+    assert!(target_dir.join("loras").is_dir());
+
+    // 4. Register rejects incomplete directory with clear 400
+    let missing_reg = send_json(
+        &origin,
+        "POST /api/v1/model-setup/register HTTP/1.1",
+        &origin,
+        &json!({ "pack_id": "z-image-turbo", "target_dir": target_dir }),
+    );
+    assert_status(&missing_reg, 400);
+
+    // 5. Download rejects non-https custom mirror
+    let bad_mirror = send_json(
+        &origin,
+        "POST /api/v1/model-setup/download HTTP/1.1",
+        &origin,
+        &json!({
+            "pack_id": "z-image-turbo",
+            "target_dir": target_dir,
+            "mirror": "hf-mirror",
+            "custom_mirror_url": "http://insecure.example.com"
+        }),
+    );
+    assert_status(&bad_mirror, 400);
+
+    running.abort();
+}

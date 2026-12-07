@@ -1,10 +1,13 @@
 mod assets;
+mod model_setup;
 mod plugins;
 mod runs;
 mod settings;
 mod state;
 
-use crate::{pillars::PillarRegistry, plugins::Registry, store::Store};
+use crate::{
+    model_setup::DownloadManager, pillars::PillarRegistry, plugins::Registry, store::Store,
+};
 use anyhow::{Context, Result, ensure};
 use axum::{
     Router,
@@ -85,6 +88,7 @@ impl LocalServer {
             store: Mutex::new(store),
             plugins,
             pillars: PillarRegistry::default(),
+            downloads: Arc::new(DownloadManager::default()),
             engine,
             h3_engine_ready: OnceLock::new(),
             data_dir: config.data_dir.canonicalize()?,
@@ -92,6 +96,7 @@ impl LocalServer {
         });
         let api = Router::new()
             .merge(settings::routes())
+            .merge(model_setup::routes())
             .merge(plugins::routes())
             .merge(runs::routes())
             .merge(assets::routes())
