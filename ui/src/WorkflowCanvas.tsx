@@ -109,7 +109,12 @@ function scrollableNodeArea(target: EventTarget | null, horizontal: boolean) {
 }
 
 function wheelFactor(event: WheelEvent) {
-  return Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.006))
+  const sensitivity = event.deltaMode === 1
+    ? 0.05
+    : event.deltaMode === 2
+      ? 0.2
+      : (event.ctrlKey || event.metaKey ? 0.006 : 0.002)
+  return Math.exp(-event.deltaY * sensitivity)
 }
 
 function boundsOf(boxes: readonly Box[]): Box {
@@ -295,27 +300,16 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       instance.setCamera(zoomAt(instance.getCamera(), x, y, factor))
     }
 
-    function moveWithWheel(event: WheelEvent) {
+    function zoomWithWheel(event: WheelEvent) {
       const instance = canvas.current
       if (!instance?.surface.isConnected) return
       event.stopPropagation()
-      const zooming = event.ctrlKey || event.metaKey
+      const forceZoom = event.ctrlKey || event.metaKey
       const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
-      if (!zooming && gestureScale === null && !pointerSession.current && scrollableNodeArea(event.target, horizontal)) return
+      if (!forceZoom && gestureScale === null && !pointerSession.current && scrollableNodeArea(event.target, horizontal)) return
       event.preventDefault()
-      if (pointerSession.current || gestureScale !== null) return
-      if (zooming) {
-        zoomCanvas(wheelFactor(event), event)
-        return
-      }
-      const view = instance.getCamera()
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? instance.surface.clientHeight : 1
-      const shifted = event.shiftKey && !event.deltaX
-      instance.setCamera({
-        ...view,
-        x: view.x + (shifted ? event.deltaY : event.deltaX) * unit / view.zoom,
-        y: view.y + (shifted ? 0 : event.deltaY) * unit / view.zoom,
-      })
+      if (pointerSession.current || gestureScale !== null || !event.deltaY) return
+      zoomCanvas(wheelFactor(event), event)
     }
 
     function zoomFromMap(event: WheelEvent) {
@@ -371,7 +365,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     const listeners = new AbortController()
     const signal = listeners.signal
     const cancelable = { passive: false, signal }
-    host.addEventListener('wheel', moveWithWheel, { ...cancelable, capture: true })
+    host.addEventListener('wheel', zoomWithWheel, { ...cancelable, capture: true })
     map?.addEventListener('wheel', zoomFromMap, cancelable)
     // Safari and WKWebView can send native gestures instead of Ctrl+Wheel.
     for (const target of [host, map]) {
