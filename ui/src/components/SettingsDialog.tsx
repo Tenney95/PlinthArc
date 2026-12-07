@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Cpu, ExternalLink, FolderOpen, Monitor, Moon, Palette, Sun, X } from 'lucide-react'
+import { ArrowUpRight, Cpu, ExternalLink, FolderOpen, Info, LayoutTemplate, Monitor, Moon, Palette, Sun, X } from 'lucide-react'
 import { chooseLocalDirectory, errorText, request } from '../api'
 import { isDesktop } from '../desktop'
 import type { DirectoryAction, DirectoryKey, Settings, SettingsInput, ThemePreference } from '../types'
@@ -34,7 +34,7 @@ export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<SettingsInput>({ model_dir: initial.model_dir, output_dir: initial.output_dir, backend: initial.backend })
-  const [section, setSection] = useState<'storage' | 'appearance' | 'runtime'>('storage')
+  const [section, setSection] = useState<'storage' | 'appearance' | 'runtime' | 'about'>('storage')
   const [saving, setSaving] = useState(false)
   const [pathAction, setPathAction] = useState<{ key: DirectoryKey; action: DirectoryAction } | null>(null)
   const [error, setError] = useState('')
@@ -67,7 +67,7 @@ export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || section === 'appearance') return
+    if (busy || section === 'appearance' || section === 'about') return
     const missing = directoryFields.find(({ key, required }) => required && !draft[key])
     if (missing || !draft.backend.trim()) {
       setSection(missing ? 'storage' : 'runtime')
@@ -111,6 +111,10 @@ export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved
         <button type="button" className={`settings-nav-item ui-menu__item ui-pad-sm${section === 'runtime' ? ' is-active' : ''}`} aria-pressed={section === 'runtime'}
           aria-controls="settings-runtime" onClick={() => setSection('runtime')}>
           <Cpu size={18} aria-hidden="true" />推理
+        </button>
+        <button type="button" className={`settings-nav-item ui-menu__item ui-pad-sm${section === 'about' ? ' is-active' : ''}`} aria-pressed={section === 'about'}
+          aria-controls="settings-about" onClick={() => setSection('about')}>
+          <Info size={18} aria-hidden="true" />关于
         </button>
       </nav>
       <div className="settings-body">
@@ -179,10 +183,40 @@ export function SettingsDialog({ initial, theme, onThemeChange, onClose, onSaved
               </div>
             </div>
           </section>
+          <section id="settings-about" aria-labelledby="settings-about-title" hidden={section !== 'about'}>
+            <h3 id="settings-about-title" className="settings-section-title ui-card__title">关于</h3>
+            <div className="settings-card ui-card ui-pad-sm">
+              <div className="settings-about-row">
+                <div className="settings-about-meta">
+                  <div className="ui-row">
+                    <strong className="ui-card__title">PlinthArc</strong>
+                    <span className="ui-badge ui-badge--primary">v0.1.0</span>
+                  </div>
+                  <p className="ui-hint">本地图像与视频生成工作台，由 Rust Plinth 运行时与 Arc 节点画布驱动。</p>
+                </div>
+              </div>
+              <div className="ui-field">
+                <div className="settings-about-row">
+                  <div className="settings-about-meta">
+                    <span className="ui-label">参考卡片模板页</span>
+                    <p className="ui-hint">浏览 16 组 1:1 复刻的小组件卡片样式、叠加对照与推测动效。</p>
+                  </div>
+                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => {
+                    onClose()
+                    window.location.hash = '#/gallery'
+                  }}>
+                    <LayoutTemplate size={14} aria-hidden="true" />
+                    打开卡片预览页
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
-        {(section !== 'appearance' || error) && <footer className="settings-footer ui-pad-sm">
+        {((section !== 'appearance' && section !== 'about') || error) && <footer className="settings-footer ui-pad-sm">
           {error && <Notice>{error}</Notice>}
-          {section !== 'appearance' && <div className="settings-actions ui-row">
+          {section !== 'appearance' && section !== 'about' && <div className="settings-actions ui-row">
             <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onClose} disabled={busy}>取消</button>
             <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy}>
               {saving && <span className="ui-spinner" aria-hidden="true" />}保存设置

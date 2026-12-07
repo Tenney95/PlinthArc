@@ -109,6 +109,20 @@
   border-top: 1px solid var(--separator-color);
 }
 
+.settings-about-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-pad-sm);
+}
+
+.settings-about-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .settings-footer .notice { max-height: min(8rem, 22dvh); overflow: auto; }
 .settings-actions { justify-content: flex-end; }
 
