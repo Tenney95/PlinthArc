@@ -27,6 +27,7 @@
 }
 
 .workflow-toolbar__menu.ui-menu {
+  position: absolute;
   top: 0;
   left: calc(100% + var(--ui-pad-sm));
   width: min(260px, calc(100vw - 100px));
