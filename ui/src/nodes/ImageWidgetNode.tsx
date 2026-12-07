@@ -1,13 +1,15 @@
 import type { FormEvent } from 'react'
-import { ArrowRight, Dice5, Image as ImageIcon, Sparkles } from 'lucide-react'
+import { ArrowRight, Dice5, Sparkles } from 'lucide-react'
 import { Notice, Status } from '../components/Feedback'
 import { WorkspaceSelect } from '../WorkspaceSelect'
 import { runImage, type Run } from '../types'
 import type { Draft, ImageNode } from '../workflow'
 
 const numberFields = [
-  ['width', '宽度', 64, 2048, 32], ['height', '高度', 64, 2048, 32],
-  ['steps', '步数', 1, 50, 1], ['seed', '种子', 0, 4294967295, 1],
+  ['width', 'WIDTH', '宽度', 64, 2048, 32],
+  ['height', 'HEIGHT', '高度', 64, 2048, 32],
+  ['steps', 'STEPS', '步数', 1, 50, 1],
+  ['seed', 'SEED', '种子', 0, 4294967295, 1],
 ] as const
 
 function gcd(a: number, b: number): number {
@@ -28,8 +30,8 @@ function aspectSummary(widthRaw: string, heightRaw: string) {
   return {
     label: `${w} × ${h}`,
     ratio,
-    boxWidth: Math.max(10, Math.round((w / maxDim) * 24)),
-    boxHeight: Math.max(10, Math.round((h / maxDim) * 24)),
+    boxWidth: Math.max(14, Math.round((w / maxDim) * 32)),
+    boxHeight: Math.max(14, Math.round((h / maxDim) * 32)),
   }
 }
 
@@ -53,56 +55,58 @@ export function ImageWidgetNode({
 
   return <article className="workflow-node-content workflow-image-node widget-card widget-card--image" data-working={working || undefined}>
     <div className="widget-aurora" aria-hidden="true" />
-    <div className="workflow-node__heading widget-header" data-workflow-drag-handle>
-      <span className="widget-icon-pill widget-icon-pill--emerald"><ImageIcon size={15} aria-hidden="true" /></span>
-      <div className="widget-title-group">
-        <span className="widget-eyebrow">Z-IMAGE · RENDER</span>
-        <h2 className="ui-card__title widget-title">图像生成</h2>
-      </div>
-      {run ? <Status value={run.status} /> : <div className="widget-aspect-chip" aria-hidden="true" title={`画幅 ${aspect.label}`}>
-        <span className="widget-aspect-box" style={{ width: aspect.boxWidth, height: aspect.boxHeight }} />
-        <span>{aspect.ratio}</span>
-      </div>}
-    </div>
+    <div className="widget-bottom-glow widget-bottom-glow--image" aria-hidden="true" />
 
-    <div className="workflow-node__scroll ui-scroll" data-workflow-interactive>
-      <form className="workflow-node__form ui-pad-sm" onSubmit={onSubmit}>
+    <div className="widget-image-hero" data-workflow-drag-handle>
+      <div className="widget-viewfinder" aria-hidden="true" title={`画幅 ${aspect.label}`}>
+        <span className="widget-viewfinder__frame" style={{ width: aspect.boxWidth, height: aspect.boxHeight }}>
+          <small>{aspect.ratio}</small>
+        </span>
+      </div>
+      <div className="widget-image-hero__copy">
+        <div className="widget-image-hero__row">
+          <h2 className="widget-image-hero__title">图像生成</h2>
+          {run && <Status value={run.status} />}
+        </div>
         <div className="widget-telemetry-bar" aria-hidden="true">
           <span className="widget-telemetry-pill">{aspect.label}</span>
           <span className="widget-telemetry-pill">
             {wiredSampler ? `${(wiredSampler.method ?? 'euler').toUpperCase()} · ${wiredSampler.steps}步` : `EULER · ${draft.steps}步`}
           </span>
-          <span className="widget-telemetry-pill widget-telemetry-pill--muted">
-            {draft.weight_storage === 'disk' ? 'DISK 2G' : draft.offload_to_cpu ? 'CPU OFFLOAD' : 'AUTO VRAM'}
-          </span>
         </div>
+      </div>
+    </div>
 
-        <div className="ui-field">
-          <label className="ui-label" htmlFor={`${node.id}-prompt`}>提示词</label>
-          <textarea className="ui-textarea widget-prompt" id={`${node.id}-prompt`} placeholder="描述你想生成的画面"
+    <div className="workflow-node__scroll" data-workflow-interactive>
+      <form className="workflow-node__form ui-pad-sm" onSubmit={onSubmit}>
+        <div className="widget-composer-well">
+          <label className="widget-composer-well__label" htmlFor={`${node.id}-prompt`}>
+            <Sparkles size={11} aria-hidden="true" /> PROMPT
+          </label>
+          <textarea className="ui-textarea widget-prompt" id={`${node.id}-prompt`} placeholder="描述你想生成的画面…"
             aria-label="提示词" value={draft.prompt} required={!confirming}
             onChange={(event) => onDraft({ ...draft, prompt: event.target.value })} />
         </div>
 
         <div className="field-grid">
-          {numberFields.map(([key, label, min, max, step]) =>
-            <div className="ui-field" key={key}>
-              <label className="ui-label" htmlFor={`${node.id}-${key}`}>
-                {label}
+          {numberFields.map(([key, tag, label, min, max, step]) =>
+            <div className="widget-metric-input" key={key}>
+              <label htmlFor={`${node.id}-${key}`}>
+                <span>{tag} · {label}</span>
                 {wiredSampler && (key === 'steps' || key === 'seed') && <span className="widget-wired-dot" title="由采样器节点控制" />}
               </label>
               <div className={key === 'seed' ? 'number-field ui-input-group' : 'number-field'}>
                 <input className="ui-input ui-input--sm" id={`${node.id}-${key}`} type="number" required={!confirming}
                   min={min} max={max} step={step} value={wiredSampler && (key === 'steps' || key === 'seed') ? wiredSampler[key] : draft[key]}
                   disabled={!!wiredSampler && (key === 'steps' || key === 'seed')} onChange={(event) => onDraft({ ...draft, [key]: event.target.value })} />
-                {key === 'seed' && <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost"
+                {key === 'seed' && <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost widget-dice-btn"
                   title="随机种子" aria-label="随机种子" disabled={!!wiredSampler}
-                  onClick={() => onDraft({ ...draft, seed: String(crypto.getRandomValues(new Uint32Array(1))[0]) })}><Dice5 size={15} /></button>}
+                  onClick={() => onDraft({ ...draft, seed: String(crypto.getRandomValues(new Uint32Array(1))[0]) })}><Dice5 size={14} /></button>}
               </div>
             </div>)}
         </div>
 
-        {node.wiringMode === 'explicit' ? <div className="ui-field widget-tile">
+        {node.wiringMode === 'explicit' ? <div className="ui-field widget-tile widget-tile--frosted">
           <label className="ui-label" htmlFor={node.id + '-residency'}>权重加载方式</label>
           <WorkspaceSelect id={node.id + '-residency'} label="权重加载方式" compact
             value={draft.weight_storage === 'disk' ? 'disk' : draft.offload_to_cpu ? 'cpu' : 'default'}

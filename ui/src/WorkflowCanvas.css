@@ -135,29 +135,101 @@
   pointer-events: none;
 }
 
-.workflow-edge__line,
-.workflow-edge__preview {
-  stroke: var(--brand);
-  stroke-width: 2;
+.workflow-edge__glow {
+  stroke-width: 7;
+  stroke-linecap: round;
   stroke-linejoin: round;
+  opacity: 0.16;
+  transition: opacity var(--transition-smooth), stroke-width var(--transition-smooth);
+}
+
+:root:not([data-theme='dark']) .workflow-edge__glow {
+  opacity: 0.14;
+}
+
+.workflow-edge__line {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.78;
+  transition: opacity var(--transition-base), stroke-width var(--transition-base);
+}
+
+.workflow-edge--media .workflow-edge__line {
+  stroke-width: 2.8;
+  opacity: 0.88;
+}
+
+.workflow-edge__pulse {
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 8 34;
+  opacity: 0.92;
+  animation: workflow-cable-flow 2.6s linear infinite;
+}
+
+.workflow-edge--media .workflow-edge__pulse {
+  stroke-width: 3.4;
+  stroke-dasharray: 14 28;
+  animation-duration: 1.9s;
+}
+
+.workflow-edge--sampler .workflow-edge__pulse {
+  stroke-dasharray: 3 11;
+  animation-duration: 1.6s;
 }
 
 .workflow-edge__preview {
-  stroke-dasharray: 5 4;
+  stroke: var(--brand);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 6 6;
+  animation: workflow-cable-preview 0.65s linear infinite;
 }
 
 .workflow-edge__hit {
   pointer-events: stroke;
   stroke: transparent;
-  stroke-width: 12;
+  stroke-width: 14;
   outline: none;
   cursor: pointer;
 }
 
+.workflow-edge.is-selected .workflow-edge__glow,
+.workflow-edge:has(.workflow-edge__hit:hover, .workflow-edge__hit:focus-visible) .workflow-edge__glow {
+  opacity: 0.34;
+  stroke-width: 10;
+}
+
 .workflow-edge.is-selected .workflow-edge__line,
 .workflow-edge:has(.workflow-edge__hit:hover, .workflow-edge__hit:focus-visible) .workflow-edge__line {
-  stroke: var(--brand-light);
-  stroke-width: 3;
+  opacity: 1;
+  stroke-width: 3.2;
+}
+
+.workflow-edge.is-selected .workflow-edge__pulse,
+.workflow-edge:has(.workflow-edge__hit:hover, .workflow-edge__hit:focus-visible) .workflow-edge__pulse {
+  stroke-width: 3.8;
+  animation-duration: 1.05s;
+}
+
+@keyframes workflow-cable-flow {
+  from { stroke-dashoffset: 42; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes workflow-cable-preview {
+  from { stroke-dashoffset: 12; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow-edge__pulse,
+  .workflow-edge__preview {
+    animation: none;
+  }
 }
 
 .workflow-canvas__empty {

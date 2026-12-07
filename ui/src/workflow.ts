@@ -45,7 +45,7 @@ export type VideoDraft = {
   modelDigest: string
   profileId: string
 }
-export type WorkflowKind = 'model' | 'image' | 'video'
+export type WorkflowKind = 'model' | 'image' | 'video' | 'preview-image' | 'preview-video' | 'preview-audio'
 export type Position = { x: number; y: number }
 export type ComponentFamily = 'z-image' | 'h3'
 export type ComponentRole = 'diffusion_model' | 'text_encoder' | 'embeddings_connectors' | 'video_vae' | 'audio_vae' | 'vae'
@@ -70,13 +70,18 @@ export type VideoNode = GenerationNode & { kind: 'video'; draft: VideoDraft }
 export type ComponentNode = BaseNode & { kind: 'component'; family: ComponentFamily; role: ComponentRole; digest: string }
 export type SamplerNode = BaseNode & { kind: 'sampler'; family: ComponentFamily; method: SamplerMethod; steps: string; seed: string }
 export type GroupNode = BaseNode & { kind: 'group'; name: string; collapsed: boolean }
+export type PreviewImageNode = BaseNode & { kind: 'preview-image' }
+export type PreviewVideoNode = BaseNode & { kind: 'preview-video' }
+export type PreviewAudioNode = BaseNode & { kind: 'preview-audio' }
 export type WorkflowNode = ModelNode | ImageNode | VideoNode | ComponentNode | SamplerNode | GroupNode
+  | PreviewImageNode | PreviewVideoNode | PreviewAudioNode
 export type GroupTemplate = { id: string; name: string; nodes: WorkflowNode[]; edges: WorkflowCanvasEdge[] }
 export type Workflow = { version: 1 | 2; nodes: WorkflowNode[]; edges: WorkflowCanvasEdge[]; templates?: GroupTemplate[] }
 
 const modelPort = { id: 'model', type: 'model-package', label: '模型' }
 const imageOut = { id: 'image', type: 'media:image', label: '图像' }
 const videoOut = { id: 'video', type: 'media:video', label: '视频' }
+const audioIn = { id: 'video', type: 'media:video', label: '音视频' }
 const firstFramePort = { ...imageOut, id: 'first_frame', label: '首帧' }
 function stagePort(family: ComponentFamily, role: ComponentRole | 'sampler'): WorkflowPort {
   return { id: role, type: `${family}:${role}`, label: role === 'sampler' ? '采样器' : roleLabels[role] }
@@ -133,6 +138,9 @@ export function asVideoDraft(value?: unknown): VideoDraft {
 export function makeNode(kind: WorkflowKind, id: string, position: Position, draft?: Draft | VideoDraft): WorkflowNode {
   if (kind === 'model') return { id, ...position, kind, model: modelId, width: 274, height: 174, outputs: [modelPort] }
   if (kind === 'video') return { id, ...position, kind, draft: asVideoDraft(draft), width: 356, height: 610, inputs: generationInputs('h3'), outputs: [videoOut] }
+  if (kind === 'preview-image') return { id, ...position, kind, width: 296, height: 278, inputs: [imageOut], outputs: [imageOut] }
+  if (kind === 'preview-video') return { id, ...position, kind, width: 356, height: 424, inputs: [videoOut] }
+  if (kind === 'preview-audio') return { id, ...position, kind, width: 298, height: 430, inputs: [audioIn] }
   return { id, ...position, kind, draft: asDraft(draft), width: 320, height: 520, inputs: generationInputs('z-image'), outputs: [imageOut] }
 }
 
@@ -434,6 +442,9 @@ function restoreNode(node: Record<string, unknown>, position: Position): Workflo
     const role = roles[node.family].find((role) => role === node.role)
     if (role) return makeComponent(node.family, role, id, position, typeof node.digest === 'string' ? node.digest : '')
     return
+  }
+  if (node.kind === 'preview-image' || node.kind === 'preview-video' || node.kind === 'preview-audio') {
+    return makeNode(node.kind, id, position)
   }
   if (node.kind !== 'model' && node.kind !== 'image' && node.kind !== 'video') return
   const restored = makeNode(node.kind, id, position, node.kind === 'video' ? asVideoDraft(node.draft) : asDraft(node.draft))

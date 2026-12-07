@@ -20,6 +20,7 @@ export function WorkspaceSelect<T extends string>({
   id, label, value, options, onChange, compact = false, disabled = false, placement = 'bottom',
 }: WorkspaceSelectProps<T>) {
   const [open, setOpen] = useState(false)
+  const [hostTheme, setHostTheme] = useState<{ kind?: string; tone?: string }>({})
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -29,6 +30,9 @@ export function WorkspaceSelect<T extends string>({
     const button = trigger.current
     const popup = menu.current
     if (!expanded || !button || !popup) return
+    const nodeEl = button.closest<HTMLElement>('[data-kind]')
+    const toneEl = button.closest<HTMLElement>('[data-role-tone]')
+    setHostTheme({ kind: nodeEl?.dataset.kind, tone: toneEl?.dataset.roleTone })
     let frame = 0
 
     function positionMenu() {
@@ -111,7 +115,7 @@ export function WorkspaceSelect<T extends string>({
       <ChevronDown size={compact ? 12 : 14} className="ui-select__chevron" aria-hidden="true" />
     </button>
     {expanded && createPortal(<div ref={menu} id={menuId} role="listbox" tabIndex={-1} aria-label={label}
-      className="ui-menu ui-select__menu" onKeyDown={handleMenuKeys}
+      className="ui-menu ui-select__menu" data-card-kind={hostTheme.kind} data-card-tone={hostTheme.tone} onKeyDown={handleMenuKeys}
       onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)

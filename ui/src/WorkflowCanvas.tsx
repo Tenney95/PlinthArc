@@ -67,6 +67,33 @@ const PORT_SIZE = 24
 const PORT_TOP = 62
 const PORT_GAP = 24
 
+function portAccent(portType: string, nodeKind?: string): string {
+  if (portType === 'media:image') return '#22c58b'
+  if (portType === 'media:video') return '#3b9eff'
+  if (portType === 'model-package') return '#7c85ff'
+  if (portType.endsWith(':sampler')) return '#f59e0b'
+  if (portType.endsWith(':audio_vae')) return '#f43f5e'
+  if (portType.endsWith(':text_encoder')) return '#0ea5e9'
+  if (portType.endsWith(':embeddings_connectors')) return '#fbbf24'
+  if (portType.endsWith(':video_vae') || portType.endsWith(':vae')) return '#10b981'
+  if (portType.endsWith(':diffusion_model')) return '#818cf8'
+  if (nodeKind === 'preview-image') return '#22c58b'
+  if (nodeKind === 'preview-video') return '#3b9eff'
+  if (nodeKind === 'preview-audio') return '#f43f5e'
+  if (nodeKind === 'group') return '#a855f7'
+  if (nodeKind === 'image') return '#22c58b'
+  if (nodeKind === 'video') return '#3b9eff'
+  if (nodeKind === 'sampler') return '#f59e0b'
+  return '#7c85ff'
+}
+
+function edgeSemantic(portType: string): string {
+  if (portType.startsWith('media:')) return 'media'
+  if (portType.endsWith(':sampler')) return 'sampler'
+  if (portType === 'model-package') return 'model'
+  return 'component'
+}
+
 function readCamera(): Camera | null {
   try {
     const saved = JSON.parse(window.localStorage.getItem(CAMERA_KEY) ?? 'null') as Camera | null
@@ -157,13 +184,14 @@ function cable(from: Point, to: Point, mode: EdgeDisplayMode = 'curved') {
   return `M ${from.x} ${from.y} C ${from.x + curve} ${from.y}, ${to.x - curve} ${to.y}, ${to.x} ${to.y}`
 }
 
-function edgeHitArea(view: Box, ports: readonly PortPosition[]) {
+function edgeHitArea(view: Box, ports: readonly PortPosition[], nodes: readonly Box[]) {
   const bounds = `M ${view.x} ${view.y} h ${view.width} v ${view.height} h ${-view.width} Z`
-  const holes = ports.map(({ point: { x, y } }) => {
+  const portHoles = ports.map(({ point: { x, y } }) => {
     const r = PORT_SIZE / 2
     return `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`
   })
-  return `${bounds} ${holes.join(' ')}`
+  const nodeHoles = nodes.map(({ x, y, width, height }) => `M ${x} ${y} h ${width} v ${height} h ${-width} Z`)
+  return `${bounds} ${portHoles.join(' ')} ${nodeHoles.join(' ')}`
 }
 
 function mapOf(bounds: Box): MapFrame {
@@ -218,9 +246,57 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [handMode, setHandMode] = useState(false)
   const [panning, setPanning] = useState(false)
   const [frozenMap, setFrozenMap] = useState<MapFrame | null>(null)
+  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({})
+  const measureNodes = useRef(new Map<string, HTMLDivElement>())
+  const measureObserver = useRef<ResizeObserver | null>(null)
   const minimapDrag = useRef<{ pointerId: number; frame: MapFrame; offset: Point; moved: boolean } | null>(null)
 
-  const displayedNodes = nodes.map((node) => moving?.id === node.id ? { ...node, ...moving.point } : node)
+  useEffect(() => {
+    const observer = new ResizeObserver((entries) => {
+      setMeasuredHeights((current) => {
+        let changed = false
+        const next = { ...current }
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement
+          const id = el.dataset.measureId
+          if (!id) continue
+          const measured = Math.ceil(el.offsetHeight)
+          if (measured > 0 && Math.abs((next[id] ?? 0) - measured) > 1) {
+            next[id] = measured
+            changed = true
+          }
+        }
+        return changed ? next : current
+      })
+    })
+    measureObserver.current = observer
+    for (const el of measureNodes.current.values()) observer.observe(el)
+    return () => {
+      observer.disconnect()
+      measureObserver.current = null
+    }
+  }, [])
+
+  function bindMeasure(id: string) {
+    return (el: HTMLDivElement | null) => {
+      const prev = measureNodes.current.get(id)
+      if (prev && prev !== el) {
+        measureObserver.current?.unobserve(prev)
+        measureNodes.current.delete(id)
+      }
+      if (el) {
+        measureNodes.current.set(id, el)
+        measureObserver.current?.observe(el)
+      }
+    }
+  }
+
+  const displayedNodes = nodes.map((node) => {
+    const pos = moving?.id === node.id ? moving.point : null
+    const measured = measuredHeights[node.id]
+    const height = measured ? (node.kind === 'group' ? Math.max(node.height, measured) : measured) : node.height
+    return pos ? { ...node, ...pos, height } : height !== node.height ? { ...node, height } : node
+  })
   const selected = !selectedId ? [] : multiSelection.includes(selectedId)
     ? multiSelection.filter((id) => nodes.some((node) => node.id === id))
     : nodes.some((node) => node.id === selectedId) ? [selectedId] : []
@@ -749,15 +825,20 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                 role="group" tabIndex={0} aria-description={[
                   node.positionLocked && '位置已锁定', selected.includes(node.id) && '已选中', library && '按 Shift 加回车切换多选',
                 ].filter(Boolean).join('。') || undefined}
-                aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : node.kind === 'video' ? 'H3 视频生成节点' : '工作流节点'}
+                aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : node.kind === 'video' ? 'H3 视频生成节点' : node.kind === 'preview-image' ? '图片预览节点' : node.kind === 'preview-video' ? '视频预览节点' : node.kind === 'preview-audio' ? '音频预览节点' : '工作流节点'}
                 aria-labelledby={['component', 'sampler'].includes(node.kind) ? node.id + '-component-title' : undefined}
                 onPointerDown={(event) => startNode(event, node)} onKeyDown={(event) => moveNodeWithKeys(event, node)}>
-                {renderNode(nodes[index])}
+                <div className="workflow-node__measure" data-measure-id={node.id} ref={bindMeasure(node.id)}>
+                  {renderNode(nodes[index])}
+                </div>
                 {ports.filter((port) => port.endpoint.nodeId === node.id).map((port) => (
                   <button key={`${port.direction}:${port.port.id}`} type="button"
                     className={`workflow-port${origin && compatible(origin, port) ? ' is-compatible' : ''}`}
-                    data-direction={port.direction} data-port-id={port.port.id}
-                    style={{ top: port.point.y - node.y - PORT_SIZE / 2 - 1 }}
+                    data-direction={port.direction} data-port-id={port.port.id} data-port-type={port.port.type}
+                    style={{
+                      top: port.point.y - node.y - PORT_SIZE / 2 - 1,
+                      '--port-accent': portAccent(port.port.type, node.kind),
+                    } as CSSProperties}
                     aria-label={`${port.port.label ?? port.port.id}${port.direction === 'input' ? '输入' : '输出'}`}
                     aria-pressed={origin?.direction === port.direction && sameEndpoint(origin.endpoint, port.endpoint)}
                     title={`${port.port.label ?? port.port.id} · ${port.direction === 'input' ? '输入' : '输出'}`}
@@ -772,43 +853,71 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
 
         <svg className="workflow-canvas__wires" width="100%" height="100%" aria-label="工作流连线">
           <defs>
-            {edgesVisible && <clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports)} clipRule="evenodd" /></clipPath>}
-            {gridOverlay && <>
-              <pattern id={gridPattern} width="22" height="22" patternUnits="userSpaceOnUse">
-                <circle className="workflow-canvas__grid-dot" cx="11" cy="11" r="1" />
-              </pattern>
-              <mask id={gridMask} x="0" y="0" width="100%" height="100%" maskUnits="userSpaceOnUse">
-                <rect width="100%" height="100%" fill="white" />
-                <g transform={worldTransform}>
-                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={20} fill="black" />)}
-                </g>
-              </mask>
-            </>}
-          </defs>
-          {/* GPUCanvas 的画布是实色的，因此把点阵画在上方，再挖去节点占用的区域。 */}
-          {gridOverlay && <rect aria-hidden="true" width="100%" height="100%" fill={`url(#${gridPattern})`} mask={`url(#${gridMask})`} />}
-          <g transform={worldTransform}>
-            {edgesVisible && edges.map((edge) => {
+            {edgesVisible && <clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports, displayedNodes)} clipRule="evenodd" /></clipPath>}
+            {edgesVisible && edges.map((edge, idx) => {
               const source = findPort(edge.source, 'output')
               const target = findPort(edge.target, 'input')
               if (!source || !target) return null
-              const path = cable(source.point, target.point, display.edgeMode)
-              return <g key={edge.id} className={`workflow-edge${selectedEdge === edge.id ? ' is-selected' : ''}`}>
-                <path className="workflow-edge__line" d={path} vectorEffect="non-scaling-stroke" />
-                <path className="workflow-edge__hit" d={path} vectorEffect="non-scaling-stroke" role="button" tabIndex={0}
-                  clipPath={`url(#${edgeHitClip})`}
-                  aria-label={`${source.port.label ?? source.port.id}输出到${target.port.label ?? target.port.id}输入的连线`}
-                  aria-pressed={selectedEdge === edge.id}
-                  onClick={(event) => { event.currentTarget.focus(); chooseEdge(edge.id) }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseEdge(edge.id) }
-                    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeEdge(edge.id) }
-                  }} />
-              </g>
+              const srcNode = displayedNodes.find((n) => n.id === edge.source.nodeId)
+              const dstNode = displayedNodes.find((n) => n.id === edge.target.nodeId)
+              const c1 = portAccent(source.port.type, srcNode?.kind)
+              const c2 = dstNode?.kind === 'video' ? '#3b9eff'
+                : dstNode?.kind === 'image' ? '#22c58b'
+                : dstNode?.kind === 'group' ? '#a855f7'
+                : portAccent(target.port.type, dstNode?.kind)
+              return <linearGradient key={edge.id} id={`${edgeHitClip}-g-${idx}`} gradientUnits="userSpaceOnUse"
+                x1={source.point.x} y1={source.point.y} x2={target.point.x} y2={target.point.y}>
+                <stop offset="0%" stopColor={c1} />
+                <stop offset="100%" stopColor={c2} />
+              </linearGradient>
             })}
-            {wire && origin && <path className="workflow-edge__preview" vectorEffect="non-scaling-stroke"
-              d={origin.direction === 'output' ? cable(origin.point, wire.point) : cable(wire.point, origin.point)} />}
+            {gridOverlay && (
+              <pattern id={gridPattern} width="22" height="22" patternUnits="userSpaceOnUse">
+                <circle className="workflow-canvas__grid-dot" cx="11" cy="11" r="1" />
+              </pattern>
+            )}
+            {(gridOverlay || edgesVisible) && (
+              <mask id={gridMask} x="0" y="0" width="100%" height="100%" maskUnits="userSpaceOnUse">
+                <rect width="100%" height="100%" fill="white" />
+                <g transform={worldTransform}>
+                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={22} fill="black" />)}
+                </g>
+              </mask>
+            )}
+          </defs>
+          {/* GPUCanvas 的画布是实色的，因此把点阵和连线画在上方，再用节点区域遮罩挖空，使连线始终位于节点之下。 */}
+          {gridOverlay && <rect aria-hidden="true" width="100%" height="100%" fill={`url(#${gridPattern})`} mask={`url(#${gridMask})`} />}
+          <g mask={edgesVisible ? `url(#${gridMask})` : undefined}>
+            <g transform={worldTransform}>
+              {edgesVisible && edges.map((edge, idx) => {
+                const source = findPort(edge.source, 'output')
+                const target = findPort(edge.target, 'input')
+                if (!source || !target) return null
+                const path = cable(source.point, target.point, display.edgeMode)
+                const grad = `url(#${edgeHitClip}-g-${idx})`
+                const semantic = edgeSemantic(source.port.type)
+                return <g key={edge.id} className={`workflow-edge workflow-edge--${semantic}${selectedEdge === edge.id ? ' is-selected' : ''}`}>
+                  <path className="workflow-edge__glow" d={path} stroke={grad} vectorEffect="non-scaling-stroke" />
+                  <path className="workflow-edge__line" d={path} stroke={grad} vectorEffect="non-scaling-stroke" />
+                  <path className="workflow-edge__pulse" d={path} stroke={grad} vectorEffect="non-scaling-stroke" />
+                  <path className="workflow-edge__hit" d={path} vectorEffect="non-scaling-stroke" role="button" tabIndex={0}
+                    clipPath={`url(#${edgeHitClip})`}
+                    aria-label={`${source.port.label ?? source.port.id}输出到${target.port.label ?? target.port.id}输入的连线`}
+                    aria-pressed={selectedEdge === edge.id}
+                    onClick={(event) => { event.currentTarget.focus(); chooseEdge(edge.id) }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); chooseEdge(edge.id) }
+                      if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeEdge(edge.id) }
+                    }} />
+                </g>
+              })}
+            </g>
           </g>
+          {wire && origin && <g transform={worldTransform}>
+            <path className="workflow-edge__preview" vectorEffect="non-scaling-stroke"
+              style={{ stroke: portAccent(origin.port.type) }}
+              d={origin.direction === 'output' ? cable(origin.point, wire.point) : cable(wire.point, origin.point)} />
+          </g>}
         </svg>
       </div>
 

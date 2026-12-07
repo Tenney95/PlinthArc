@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Blocks, Clock3, HardDriveDownload, LayoutTemplate, MousePointer2, Plus, Settings2 } from 'lucide-react'
+import { Blocks, Clock3, HardDriveDownload, MousePointer2, Plus, Settings2 } from 'lucide-react'
 import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import type { WorkflowKind } from './workflow'
 import './workspace-theme.css'
@@ -91,9 +91,6 @@ export function WorkflowToolbar({
         aria-haspopup="dialog" onClick={(event) => { setMenuOpen(false); onOpenPlugins(event.currentTarget) }}>
         <Blocks size={17} aria-hidden="true" />
       </button>
-      <a className="ui-icon-btn ui-icon-btn--ghost" href="#/gallery" aria-label="参考模板" title="参考模板">
-        <LayoutTemplate size={17} aria-hidden="true" />
-      </a>
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="打开设置" title="设置"
         onClick={() => { setMenuOpen(false); onOpenSettings() }}>
         <Settings2 size={17} />

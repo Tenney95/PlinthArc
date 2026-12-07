@@ -9,7 +9,7 @@
 .workflow-node-content {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: auto;
   min-width: 0;
   overflow: hidden;
   color: var(--theme-text);

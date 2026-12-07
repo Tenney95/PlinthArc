@@ -3,7 +3,7 @@ import { Status } from '../components/Feedback'
 import type { Plugin } from '../PluginManager'
 import type { CatalogModel, Run, Settings } from '../types'
 import {
-  groupTargets, modelId, wiringError, wiringFor,
+  groupTargets, modelId, sourceNode, wiringError, wiringFor,
   type ComponentNode, type Draft, type GroupNode, type H3Model, type ImageNode,
   type ModelChoice, type ModelNode, type SamplerNode, type VideoDraft, type VideoNode,
   type Workflow, type WorkflowNode,
@@ -12,6 +12,7 @@ import { ComponentWidgetNode } from './ComponentWidgetNode'
 import { GroupWidgetNode } from './GroupWidgetNode'
 import { ImageWidgetNode } from './ImageWidgetNode'
 import { ModelWidgetNode } from './ModelWidgetNode'
+import { AudioPreviewWidgetNode, ImagePreviewWidgetNode, VideoPreviewWidgetNode } from './PreviewWidgetNodes'
 import { SamplerWidgetNode } from './SamplerWidgetNode'
 import { VideoWidgetNode } from './VideoWidgetNode'
 
@@ -188,6 +189,43 @@ export const nodeRegistry: NodeRegistryMap = {
       />
     },
   },
+  'preview-image': {
+    kind: 'preview-image',
+    label: '图片预览节点',
+    render(node, ctx) {
+      const src = sourceNode(ctx.graph, node.id, 'image')
+      const run = src?.kind === 'image' ? ctx.runs.find((item) => item.id === src.runId) : undefined
+      return <ImagePreviewWidgetNode
+        upstreamRun={run}
+        linkedLabel={src?.kind === 'image' ? (src.draft.prompt || '已连接图像生成') : undefined}
+        onOpenHistory={(runId) => ctx.onOpenResult(runId)}
+      />
+    },
+  },
+  'preview-video': {
+    kind: 'preview-video',
+    label: '视频预览节点',
+    render(node, ctx) {
+      const src = sourceNode(ctx.graph, node.id, 'video')
+      const run = src?.kind === 'video' ? ctx.runs.find((item) => item.id === src.runId) : undefined
+      return <VideoPreviewWidgetNode
+        upstreamRun={run}
+        linkedLabel={src?.kind === 'video' ? (src.draft.prompt || '已连接 H3 视频生成') : undefined}
+      />
+    },
+  },
+  'preview-audio': {
+    kind: 'preview-audio',
+    label: '音频预览节点',
+    render(node, ctx) {
+      const src = sourceNode(ctx.graph, node.id, 'video')
+      const run = src?.kind === 'video' ? ctx.runs.find((item) => item.id === src.runId) : undefined
+      return <AudioPreviewWidgetNode
+        upstreamRun={run}
+        linkedLabel={src?.kind === 'video' ? (src.draft.prompt || '已连接 H3 音视频') : undefined}
+      />
+    },
+  },
 }
 
 export function renderWorkflowNode(node: WorkflowNode, ctx: NodeRenderContext): ReactNode {
@@ -198,6 +236,9 @@ export function renderWorkflowNode(node: WorkflowNode, ctx: NodeRenderContext): 
     case 'group': return nodeRegistry.group.render(node, ctx)
     case 'image': return nodeRegistry.image.render(node, ctx)
     case 'video': return nodeRegistry.video.render(node, ctx)
+    case 'preview-image': return nodeRegistry['preview-image'].render(node, ctx)
+    case 'preview-video': return nodeRegistry['preview-video'].render(node, ctx)
+    case 'preview-audio': return nodeRegistry['preview-audio'].render(node, ctx)
   }
 }
 

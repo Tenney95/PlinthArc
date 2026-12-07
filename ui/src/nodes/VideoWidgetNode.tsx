@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, CircleAlert, Film, Link2, Sparkles, Upload } from 'lucide-react'
 import { API, errorText, request } from '../api'
 import { WorkspaceSelect } from '../WorkspaceSelect'
@@ -24,10 +24,15 @@ type Props = {
   onResult(): void
 }
 
-const numberFields = [
-  ['width', '宽度', 256, 1280, 32], ['height', '高度', 256, 1280, 32],
-  ['frames', '帧数', 22, 107, 17], ['steps', '步数', 1, 20, 1],
-  ['seed', '种子', 0, 4294967295, 1],
+const sizeFields = [
+  ['width', 'W', 256, 1280, 32],
+  ['height', 'H', 256, 1280, 32],
+  ['frames', 'FRAMES', 22, 107, 17],
+] as const
+
+const samplerFields = [
+  ['steps', 'STEPS · 步数', 1, 20, 1],
+  ['seed', 'SEED · 种子', 0, 4294967295, 1],
 ] as const
 
 const modes: [VideoOperation, string][] = [
@@ -35,7 +40,7 @@ const modes: [VideoOperation, string][] = [
   ['video.image_to_video@1', '首帧图生视频'],
 ]
 
-const WAVEFORM_BARS = [38, 72, 52, 92, 64, 84, 44, 68, 34]
+const WAVEFORM_BARS = [34, 68, 48, 92, 62, 84, 42, 74, 96, 54, 70, 36]
 
 function modelChoice(model: H3Model): string {
   return model.model_digest + '/' + model.profile_id
@@ -89,50 +94,51 @@ export function VideoWidgetNode({
 
   return <article className="workflow-node-content workflow-video-node widget-card widget-card--video" data-working={working || undefined}>
     <div className="widget-aurora" aria-hidden="true" />
-    <div className="workflow-node__heading widget-header" data-workflow-drag-handle>
-      <span className="widget-icon-pill widget-icon-pill--sky"><Film size={15} aria-hidden="true" /></span>
-      <div className="widget-title-group">
-        <span className="widget-eyebrow">MINIMAX H3 · AV CINEMA</span>
-        <h2 className="ui-card__title widget-title">视频生成 · H3</h2>
+    <div className="widget-bottom-glow widget-bottom-glow--video" aria-hidden="true" />
+
+    <div className="widget-cinema-banner" data-workflow-drag-handle>
+      <div className="widget-cinema-banner__copy">
+        <div className="widget-cinema-banner__row">
+          <h2 className="widget-cinema-banner__title">H3 影音生成</h2>
+          {status}
+        </div>
+        <span className="widget-cinema-banner__meta">
+          {draft.width || '512'}×{draft.height || '288'} · {framesNum}F ({durationSec}s) · 24FPS + AUDIO
+        </span>
       </div>
-      {status ?? <div className={`widget-waveform${working ? ' is-live' : ''}`} aria-hidden="true" title="原生 24fps 视频 + 32kHz 音轨">
-        {WAVEFORM_BARS.map((height, idx) => <span key={idx} style={{ '--bar-h': `${height}%`, '--bar-i': idx } as React.CSSProperties} />)}
-      </div>}
+      <div className={`widget-waveform widget-waveform--cinema${working ? ' is-live' : ''}`} aria-hidden="true" title="原生 24fps 视频 + 32kHz 音轨">
+        {WAVEFORM_BARS.map((height, idx) => <span key={idx} style={{ '--bar-h': `${height}%`, '--bar-i': idx } as CSSProperties} />)}
+      </div>
     </div>
 
-    <div className="workflow-node__scroll ui-scroll" data-workflow-interactive>
+    <div className="workflow-node__scroll" data-workflow-interactive>
       <form className="workflow-node__form ui-pad-sm" onSubmit={onSubmit}>
-        <div className="widget-telemetry-bar" aria-hidden="true">
-          <span className="widget-telemetry-pill">{draft.width || '512'} × {draft.height || '288'}</span>
-          <span className="widget-telemetry-pill">{framesNum}F · {durationSec}S</span>
-          <span className="widget-telemetry-pill widget-telemetry-pill--muted">24FPS · AUDIO</span>
-        </div>
-
-        <div className="field-grid">
-          <div className="ui-field">
-            <label className="ui-label" htmlFor={id + '-model'}>H3 模型</label>
-            <WorkspaceSelect id={id + '-model'} label="H3 模型" value={model ? modelChoice(model) : ''}
-              options={modelOptions} compact disabled={frozen || node.wiringMode === 'explicit' || !models?.some((item) => item.ready)}
-              onChange={(value) => {
-                const chosen = models?.find((item) => modelChoice(item) === value)
-                if (chosen) onDraft({ modelDigest: chosen.model_digest, profileId: chosen.profile_id })
-              }} />
+        <div className="widget-frosted-dock">
+          <div className="field-grid">
+            <div className="ui-field">
+              <label className="ui-label" htmlFor={id + '-model'}>H3 模型</label>
+              <WorkspaceSelect id={id + '-model'} label="H3 模型" value={model ? modelChoice(model) : ''}
+                options={modelOptions} compact disabled={frozen || node.wiringMode === 'explicit' || !models?.some((item) => item.ready)}
+                onChange={(value) => {
+                  const chosen = models?.find((item) => modelChoice(item) === value)
+                  if (chosen) onDraft({ modelDigest: chosen.model_digest, profileId: chosen.profile_id })
+                }} />
+            </div>
+            <div className="ui-field">
+              <label className="ui-label" htmlFor={id + '-mode'}>生成方式</label>
+              <WorkspaceSelect id={id + '-mode'} label="生成方式" value={linkedFrame ? 'video.image_to_video@1' : draft.operation} compact disabled={frozen || !!linkedFrame}
+                options={modes.map(([value, label]) => ({ value, label, disabled: !!model && !model.operations.includes(value) }))}
+                onChange={(operation) => onDraft({ operation })} />
+            </div>
           </div>
-          <div className="ui-field">
-            <label className="ui-label" htmlFor={id + '-mode'}>生成方式</label>
-            <WorkspaceSelect id={id + '-mode'} label="生成方式" value={linkedFrame ? 'video.image_to_video@1' : draft.operation} compact disabled={frozen || !!linkedFrame}
-              options={modes.map(([value, label]) => ({ value, label, disabled: !!model && !model.operations.includes(value) }))}
-              onChange={(operation) => onDraft({ operation })} />
-          </div>
+          {node.wiringMode === 'explicit' && <div className="ui-field widget-dock-sub">
+            <label className="ui-label" htmlFor={id + '-budget'}>显存分段预算</label>
+            <WorkspaceSelect id={id + '-budget'} label="显存分段预算" compact disabled={frozen}
+              value={draft.vramBudgetGib === 2 ? '2' : '7'}
+              options={[{ value: '2', label: '2 GiB' }, { value: '7', label: '7 GiB' }]}
+              onChange={(value) => onDraft({ vramBudgetGib: value === '2' ? 2 : undefined })} />
+          </div>}
         </div>
-
-        {node.wiringMode === 'explicit' && <div className="ui-field widget-tile">
-          <label className="ui-label" htmlFor={id + '-budget'}>显存分段预算</label>
-          <WorkspaceSelect id={id + '-budget'} label="显存分段预算" compact disabled={frozen}
-            value={draft.vramBudgetGib === 2 ? '2' : '7'}
-            options={[{ value: '2', label: '2 GiB' }, { value: '7', label: '7 GiB' }]}
-            onChange={(value) => onDraft({ vramBudgetGib: value === '2' ? 2 : undefined })} />
-        </div>}
 
         {linkedFrame && <div className="ui-field widget-film-slot widget-film-slot--linked">
           <span className="ui-label"><Link2 size={11} aria-hidden="true" /> 首帧图片 · 链路注入</span>
@@ -169,22 +175,33 @@ export function VideoWidgetNode({
           </div>}
         </div>}
 
-        <div className="ui-field">
-          <label className="ui-label" htmlFor={id + '-prompt'}>提示词</label>
-          <textarea className="ui-textarea widget-prompt" id={id + '-prompt'} placeholder="描述镜头、动作和声音"
+        <div className="widget-composer-well">
+          <label className="widget-composer-well__label" htmlFor={id + '-prompt'}>
+            <Film size={11} aria-hidden="true" /> SCENE & AUDIO
+          </label>
+          <textarea className="ui-textarea widget-prompt" id={id + '-prompt'} placeholder="描述镜头、动作和声音…"
             value={draft.prompt} disabled={frozen} required={!confirming}
             onChange={(event) => onDraft({ prompt: event.target.value })} />
         </div>
 
+        <div className="widget-grid-3">
+          {sizeFields.map(([key, tag, min, max, step]) => <div className="widget-metric-input" key={key}>
+            <label htmlFor={id + '-' + key}><span>{tag}</span></label>
+            <input className="ui-input ui-input--sm" id={id + '-' + key} type="number" min={min} max={max} step={step}
+              disabled={frozen} required={!confirming} value={draft[key]}
+              onChange={(event) => onDraft({ [key]: event.target.value })} />
+          </div>)}
+        </div>
+
         <div className="field-grid">
-          {numberFields.map(([key, label, min, max, step]) => <div className="ui-field" key={key}>
-            <label className="ui-label" htmlFor={id + '-' + key}>
-              {label}
-              {wiredSampler && (key === 'steps' || key === 'seed') && <span className="widget-wired-dot" title="由采样器节点控制" />}
+          {samplerFields.map(([key, label, min, max, step]) => <div className="widget-metric-input" key={key}>
+            <label htmlFor={id + '-' + key}>
+              <span>{label}</span>
+              {wiredSampler && <span className="widget-wired-dot" title="由采样器节点控制" />}
             </label>
             <input className="ui-input ui-input--sm" id={id + '-' + key} type="number" min={min} max={max} step={step}
-              disabled={frozen || (!!wiredSampler && (key === 'steps' || key === 'seed'))} required={!confirming}
-              value={wiredSampler && (key === 'steps' || key === 'seed') ? wiredSampler[key] : draft[key]}
+              disabled={frozen || !!wiredSampler} required={!confirming}
+              value={wiredSampler ? wiredSampler[key] : draft[key]}
               onChange={(event) => onDraft({ [key]: event.target.value })} />
           </div>)}
         </div>
