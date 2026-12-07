@@ -1,0 +1,621 @@
+.s15 {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #edeef0 0%, #edeef0 26%, #e8e9eb 56%, #e1e2e6 88%, #e1e2e6 100%);
+  font-family: 'Segoe UI', 'Segoe UI Variable', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Main light neumorphic assistant card: 672 x 742 at (208, 398) */
+.s15-card {
+  position: absolute;
+  left: 208px;
+  top: 398px;
+  width: 672px;
+  height: 742px;
+  border-radius: 62px;
+  background: linear-gradient(155deg, #fcfcff 0%, #f8f8fc 34%, #f2f2f7 70%, #ececf2 100%);
+  box-shadow:
+    inset 2px 2px 3px rgb(255 255 255 / 95%),
+    inset -2px -2px 8px rgb(206 208 222 / 28%),
+    0 28px 66px -14px rgb(126 130 150 / 28%),
+    0 10px 24px -8px rgb(126 130 150 / 16%),
+    0 -10px 32px rgb(255 255 255 / 55%);
+  animation: s15-card-enter 680ms cubic-bezier(0.2, 0.9, 0.25, 1.08) both;
+}
+
+.s15-reveal {
+  animation: s15-item-enter 560ms cubic-bezier(0.2, 0.85, 0.25, 1.06) both;
+  animation-delay: calc(90ms + var(--n, 0) * 55ms);
+}
+
+/* Header */
+.s15-header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 120px;
+}
+
+.s15-menu-btn {
+  position: absolute;
+  left: 47px;
+  top: 61px;
+  width: 38px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.s15-menu-btn:hover {
+  transform: scale(1.06);
+}
+
+.s15-menu-btn:active {
+  transform: scale(0.94);
+}
+
+.s15-menu-line {
+  stroke: #14161c;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 240ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.s15-menu-btn.is-open .s15-menu-line--top {
+  transform: translateY(6.5px) rotate(14deg);
+}
+
+.s15-menu-btn.is-open .s15-menu-line--bot {
+  transform: translateY(-6.5px) rotate(-14deg);
+}
+
+.s15-brand {
+  position: absolute;
+  left: 124px;
+  top: 62px;
+  font-size: 20.5px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  color: #16171d;
+}
+
+.s15-plus-btn {
+  position: absolute;
+  left: 463px;
+  top: 38px;
+  width: 69px;
+  height: 69px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 10px 24px -6px rgb(146 150 176 / 20%),
+    0 2px 6px rgb(146 150 176 / 10%),
+    inset 0 1px 1px rgb(255 255 255 / 90%);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1), box-shadow 220ms ease;
+}
+
+.s15-plus-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow:
+    0 14px 28px -6px rgb(146 150 176 / 26%),
+    0 3px 8px rgb(146 150 176 / 14%);
+}
+
+.s15-plus-btn:active {
+  transform: scale(0.95);
+}
+
+.s15-plus-svg line {
+  stroke: #15161c;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.s15-plus-svg.is-spun {
+  animation: s15-spin-pop 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+
+.s15-avatar {
+  position: absolute;
+  left: 558px;
+  top: 36px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 6px 16px -4px rgb(120 124 148 / 22%),
+    0 0 0 1px rgb(255 255 255 / 70%);
+  transition: transform 240ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.s15-avatar:hover {
+  transform: scale(1.05);
+}
+
+.s15-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Purple Sparkles */
+.s15-sparkles {
+  position: absolute;
+  left: 40px;
+  top: 126px;
+  width: 82px;
+  height: 68px;
+  filter: drop-shadow(0 6px 14px rgb(138 140 245 / 26%));
+}
+
+.s15-sparkles-svg {
+  display: block;
+  overflow: visible;
+}
+
+.s15-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: s15-twinkle 3.4s ease-in-out infinite;
+}
+
+.s15-star--1 {
+  animation-duration: 3.8s;
+  animation-delay: 0s;
+}
+
+.s15-star--2 {
+  animation-duration: 2.9s;
+  animation-delay: -0.7s;
+}
+
+.s15-star--3 {
+  animation-duration: 3.3s;
+  animation-delay: -1.6s;
+}
+
+.s15-star--4 {
+  animation-duration: 3.1s;
+  animation-delay: -2.2s;
+}
+
+/* Greeting */
+.s15-greeting {
+  position: absolute;
+  left: 41px;
+  top: 201px;
+}
+
+.s15-hello {
+  margin: 0;
+  font-size: 21.5px;
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  line-height: 1.15;
+  color: #111218;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.s15-wave {
+  display: inline-block;
+  font-size: 19.5px;
+  transform-origin: 70% 75%;
+  animation: s15-wave 4.6s ease-in-out infinite;
+}
+
+.s15-greeting:hover .s15-wave {
+  animation-duration: 1.1s;
+}
+
+.s15-sub {
+  margin: 13px 0 0;
+  font-size: 18.6px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: #4b4d56;
+}
+
+/* Three Gradient Action Tiles */
+.s15-tiles {
+  position: absolute;
+  left: 39px;
+  top: 296px;
+  width: 596px;
+  height: 200px;
+}
+
+.s15-tile {
+  position: absolute;
+  top: 0;
+  width: 187px;
+  height: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: 40px;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 280ms cubic-bezier(0.2, 0.85, 0.25, 1),
+    box-shadow 280ms ease;
+}
+
+.s15-tile--lavender {
+  left: 0;
+  width: 186px;
+  background: linear-gradient(155deg, #eeedfb 0%, #e4e3fb 50%, #dcdcfb 100%);
+  box-shadow: inset 0 1px 2px rgb(255 255 255 / 75%);
+}
+
+.s15-tile--blue {
+  left: 204px;
+  background: linear-gradient(155deg, #e2effb 0%, #d2e9fa 52%, #c5e1f8 100%);
+  box-shadow: inset 0 1px 2px rgb(255 255 255 / 75%);
+}
+
+.s15-tile--peach {
+  left: 409px;
+  background: linear-gradient(155deg, #f5e6ee 0%, #f8e3e4 50%, #fbd6cd 100%);
+  box-shadow: inset 0 1px 2px rgb(255 255 255 / 75%);
+}
+
+.s15-tile:hover {
+  transform: translateY(-5px);
+}
+
+.s15-tile--lavender:hover {
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 85%),
+    0 16px 32px -12px rgb(138 136 242 / 42%);
+}
+
+.s15-tile--blue:hover {
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 85%),
+    0 16px 32px -12px rgb(110 176 242 / 42%);
+}
+
+.s15-tile--peach:hover {
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 85%),
+    0 16px 32px -12px rgb(242 152 132 / 42%);
+}
+
+.s15-tile:active {
+  transform: translateY(-2px) scale(0.985);
+}
+
+.s15-tile.is-selected {
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 2.5px rgb(138 140 245 / 75%),
+    0 16px 32px -12px rgb(138 140 245 / 38%);
+}
+
+.s15-tile-label {
+  position: absolute;
+  left: 23px;
+  top: 25px;
+  z-index: 2;
+  font-size: 19.8px;
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: #16171d;
+  pointer-events: none;
+}
+
+.s15-tile-art {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 126px;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%);
+  animation: s15-art-float 4.4s ease-in-out infinite;
+  animation-delay: calc(var(--tile-idx, 0) * -1.3s);
+  transition: transform 320ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.s15-tile:hover .s15-tile-art {
+  transform: translateY(-4px) scale(1.045);
+}
+
+/* Input Card */
+.s15-input-card {
+  position: absolute;
+  left: 39px;
+  top: 517px;
+  width: 594px;
+  height: 180px;
+  border-radius: 40px;
+  background: linear-gradient(180deg, #fcfcfe 0%, #ffffff 100%);
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 95%),
+    0 12px 30px -10px rgb(146 150 176 / 16%),
+    0 2px 6px rgb(146 150 176 / 8%);
+  transition: box-shadow 240ms ease;
+}
+
+.s15-input-card:focus-within {
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 95%),
+    0 0 0 2px rgb(146 148 245 / 35%),
+    0 16px 34px -10px rgb(136 140 230 / 24%);
+}
+
+.s15-input-top {
+  position: absolute;
+  left: 38px;
+  right: 38px;
+  top: 30px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.s15-input-spark {
+  flex: none;
+  display: block;
+  animation: s15-twinkle 4.2s ease-in-out infinite;
+}
+
+.s15-input-field {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 19.6px;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: #20222a;
+  padding: 0;
+}
+
+.s15-input-field::placeholder {
+  color: #95969f;
+}
+
+/* Bottom-left tool icons */
+.s15-input-tools {
+  position: absolute;
+  left: 39px;
+  top: 114px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.s15-tool-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.s15-tool-btn svg {
+  fill: none;
+  stroke: #17181f;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
+.s15-tool-btn:hover {
+  transform: translateY(-2px);
+}
+
+.s15-tool-btn:active {
+  transform: scale(0.92);
+}
+
+.s15-tool-btn--mic.is-listening svg {
+  stroke: #7c7ef2;
+  animation: s15-mic-pulse 1.2s ease-in-out infinite;
+}
+
+/* Purple Gradient Send Button */
+.s15-send-btn {
+  position: absolute;
+  left: 508px;
+  top: 90px;
+  width: 79px;
+  height: 79px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background:
+    radial-gradient(85% 85% at 30% 24%, #c4c3f8 0%, #9b9ef4 45%, #898cf0 88%, #8184ec 100%);
+  box-shadow:
+    inset 0 2px 5px rgb(255 255 255 / 50%),
+    0 10px 24px -4px rgb(138 140 242 / 46%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: s15-send-breathe 3.6s ease-in-out infinite;
+  transition: transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1), filter 220ms ease;
+}
+
+.s15-send-btn:hover {
+  transform: translateY(-2px) scale(1.05);
+  filter: brightness(1.04);
+}
+
+.s15-send-btn:active {
+  transform: scale(0.94);
+}
+
+.s15-send-arrow {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
+.s15-send-arrow.is-launched {
+  animation: s15-arrow-launch 460ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* Keyframes */
+@keyframes s15-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes s15-item-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes s15-twinkle {
+  0%, 100% {
+    opacity: 0.96;
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(0.9) translateY(-1.5px);
+  }
+}
+
+@keyframes s15-wave {
+  0%, 72%, 100% {
+    transform: rotate(0deg);
+  }
+  78% {
+    transform: rotate(16deg);
+  }
+  84% {
+    transform: rotate(-10deg);
+  }
+  90% {
+    transform: rotate(14deg);
+  }
+  95% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes s15-art-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes s15-send-breathe {
+  0%, 100% {
+    box-shadow:
+      inset 0 2px 5px rgb(255 255 255 / 50%),
+      0 10px 24px -4px rgb(138 140 242 / 44%);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 5px rgb(255 255 255 / 60%),
+      0 14px 30px -2px rgb(138 140 242 / 64%);
+  }
+}
+
+@keyframes s15-spin-pop {
+  0% {
+    transform: rotate(0deg) scale(0.88);
+  }
+  100% {
+    transform: rotate(180deg) scale(1);
+  }
+}
+
+@keyframes s15-arrow-launch {
+  0% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  40% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  41% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes s15-mic-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s15-card,
+  .s15-reveal,
+  .s15-star,
+  .s15-wave,
+  .s15-tile-art,
+  .s15-input-spark,
+  .s15-send-btn,
+  .s15-plus-svg,
+  .s15-send-arrow,
+  .s15-tool-btn--mic.is-listening svg {
+    animation: none !important;
+  }
+}

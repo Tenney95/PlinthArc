@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Clock3, MousePointer2, Plus, Settings2 } from 'lucide-react'
-import type { WorkflowKind } from './workflow'
+import { Blocks, Clock3, LayoutTemplate, MousePointer2, Plus, Settings2 } from 'lucide-react'
 import { WorkflowNodeOptions } from './WorkflowNodeOptions'
+import type { WorkflowKind } from './workflow'
 import './workspace-theme.css'
 import './WorkflowToolbar.css'
 
@@ -11,11 +11,12 @@ type WorkflowToolbarProps = {
   view: WorkflowView
   onChangeView(view: WorkflowView): void
   onOpenSettings(): void
+  onOpenPlugins(trigger: HTMLButtonElement): void
   onAddNode(kind: WorkflowKind): void
 }
 
 export function WorkflowToolbar({
-  view, onChangeView, onOpenSettings, onAddNode,
+  view, onChangeView, onOpenSettings, onOpenPlugins, onAddNode,
 }: WorkflowToolbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const toolbar = useRef<HTMLElement>(null)
@@ -64,7 +65,7 @@ export function WorkflowToolbar({
       addButton.current?.focus()
     }}
   >
-    <div className="workflow-toolbar__rail ui-card">
+    <div className="workflow-toolbar__rail ui-card ui-pad-sm glass-bevel glass-bevel--floating">
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="创作" title="创作"
         aria-pressed={view === 'create'} onClick={() => changeView('create')}>
         <MousePointer2 size={17} />
@@ -74,18 +75,25 @@ export function WorkflowToolbar({
         onClick={() => setMenuOpen((open) => !open)}>
         <Plus size={21} />
       </button>
-      <span className="workflow-toolbar__separator" aria-hidden="true" />
+      <span className="workflow-toolbar__separator ui-divider" aria-hidden="true" />
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="历史" title="历史"
         aria-pressed={view === 'history'} onClick={() => changeView('history')}>
         <Clock3 size={17} />
       </button>
+      <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="插件管理" title="插件管理"
+        aria-haspopup="dialog" onClick={(event) => { setMenuOpen(false); onOpenPlugins(event.currentTarget) }}>
+        <Blocks size={17} aria-hidden="true" />
+      </button>
+      <a className="ui-icon-btn ui-icon-btn--ghost" href="#/gallery" aria-label="参考模板" title="参考模板">
+        <LayoutTemplate size={17} aria-hidden="true" />
+      </a>
       <button type="button" className="ui-icon-btn ui-icon-btn--ghost" aria-label="打开设置" title="设置"
         onClick={() => { setMenuOpen(false); onOpenSettings() }}>
         <Settings2 size={17} />
       </button>
     </div>
-    {menuOpen && <section className="workflow-toolbar__menu ui-menu" id={menuId} aria-labelledby={`${menuId}-title`}>
-      <h2 id={`${menuId}-title`} className="workflow-toolbar__menu-title">添加节点</h2>
+    {menuOpen && <section className="workflow-toolbar__menu ui-menu ui-pad-sm" id={menuId} aria-labelledby={`${menuId}-title`}>
+      <h2 id={`${menuId}-title`} className="ui-menu__label">添加节点</h2>
       <WorkflowNodeOptions onSelect={addNode} firstItem={firstItem} />
     </section>}
   </nav>

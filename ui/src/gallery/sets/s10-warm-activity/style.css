@@ -1,0 +1,920 @@
+.s10 {
+  position: absolute;
+  inset: 0;
+  background: #aca499;
+  font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  color: #362e29;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.s10-card {
+  position: absolute;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: s10-enter 680ms cubic-bezier(0.2, 0.9, 0.25, 1.08) both;
+  animation-delay: calc(var(--n) * 75ms);
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease;
+}
+
+.s10-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 34px -18px rgb(42 34 30 / 34%);
+}
+
+/* ==================== Card 1: Portrait ==================== */
+.s10-portrait {
+  left: 36px;
+  top: 329px;
+  width: 442px;
+  height: 411px;
+  border-radius: 32px;
+  background: #2b2320;
+}
+
+.s10-portrait-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform-origin: 55% 42%;
+  animation: s10-kenburns 11s ease-in-out infinite;
+  transition: transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.s10-portrait:hover .s10-portrait-img {
+  transform: scale(1.04);
+}
+
+.s10-portrait-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgb(255 236 212 / 12%) 50%, transparent 65%);
+  transform: translateX(-110%);
+  transition: transform 700ms ease;
+  pointer-events: none;
+}
+
+.s10-portrait:hover .s10-portrait-sheen {
+  transform: translateX(110%);
+}
+
+.s10-portrait-copy {
+  position: absolute;
+  left: 44px;
+  top: 317px;
+  display: flex;
+  flex-direction: column;
+  font-size: 22.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 28%);
+}
+
+.s10-portrait-badge {
+  position: absolute;
+  left: 354px;
+  top: 316px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f5efe6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 22%);
+  transition: transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.s10-portrait:hover .s10-portrait-badge {
+  transform: scale(1.08) rotate(-5deg);
+}
+
+/* ==================== Card 2: Daily Activity ==================== */
+.s10-activity {
+  left: 488px;
+  top: 329px;
+  width: 571px;
+  height: 409px;
+  border-radius: 34px;
+  background: #f7f0ea;
+  padding: 34px 33px 32px;
+}
+
+.s10-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.s10-activity-head h2 {
+  margin: 0;
+  padding-left: 3px;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  color: #362e29;
+  line-height: 1.1;
+}
+
+.s10-dots-menu {
+  display: flex;
+  gap: 3.5px;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.s10-dots-menu span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #c8bfb5;
+}
+
+.s10-dots-menu--dark span {
+  background: rgb(255 248 240 / 30%);
+}
+
+.s10-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  align-items: center;
+  margin: 0 -13px 29px;
+}
+
+.s10-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #6b625a;
+  font-family: inherit;
+  transition: color 180ms ease, transform 180ms ease;
+}
+
+.s10-day:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: rgb(54 46 41 / 6%);
+}
+
+.s10-day:hover {
+  color: #362e29;
+}
+
+.s10-day:active {
+  transform: scale(0.95);
+}
+
+.s10-day.is-active {
+  color: #362e29;
+}
+
+.s10-day.is-active::before {
+  content: '';
+  position: absolute;
+  inset: 1px 16px 0;
+  border-radius: 999px;
+  background: #efe6dc;
+  z-index: 0;
+}
+
+.s10-day-num {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 220ms ease, color 220ms ease, transform 220ms ease;
+}
+
+.s10-day.is-active .s10-day-num {
+  background: #362e29;
+  color: #f7f0ea;
+  font-weight: 600;
+  transform: scale(1.04);
+}
+
+.s10-day-label {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+  font-weight: 500;
+  color: #8c837a;
+}
+
+.s10-day.is-active .s10-day-label {
+  color: #5b524b;
+}
+
+.s10-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.s10-metric-row {
+  position: relative;
+  height: 58px;
+  border-radius: 999px;
+  background: #efe5db;
+  display: grid;
+  grid-template-columns: 22px 1fr 112px 54px;
+  align-items: center;
+  gap: 15px;
+  padding: 0 24px 0 23px;
+  overflow: hidden;
+  transition: background-color 200ms ease, transform 200ms ease;
+}
+
+.s10-metric-row:hover {
+  background: #eae0d4;
+}
+
+.s10-metric-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgb(225 210 194 / 12%) 0%, rgb(225 210 194 / 24%) 100%);
+  border-radius: 999px;
+  transition: width 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.s10-metric-icon {
+  position: relative;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 220ms ease;
+}
+
+.s10-metric-row:hover .s10-metric-icon {
+  transform: translate(1.5px, -1.5px);
+}
+
+.s10-metric-icon--orange {
+  background: #e9952c;
+}
+
+.s10-metric-icon--brown {
+  background: #7c583b;
+}
+
+.s10-metric-icon--dark {
+  background: #362e29;
+}
+
+.s10-metric-info {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.s10-metric-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: #8c837a;
+  line-height: 1.1;
+}
+
+.s10-metric-val {
+  font-size: 13px;
+  color: #8c837a;
+  line-height: 1.2;
+}
+
+.s10-metric-val strong {
+  color: #362e29;
+  font-weight: 700;
+}
+
+.s10-metric-status {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  color: #7c736b;
+  text-align: left;
+}
+
+.s10-metric-pct {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  color: #7c736b;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== Card 3: 120 BPM ==================== */
+.s10-bpm {
+  left: 37px;
+  top: 750px;
+  width: 258px;
+  height: 200px;
+  border-radius: 30px;
+  background: #f7f0e9;
+  cursor: pointer;
+}
+
+.s10-bpm-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.s10-bpm-ticks line {
+  transform-origin: 128px 99px;
+  animation: s10-tick-wave 2.4s ease-in-out infinite;
+  animation-delay: var(--d);
+}
+
+.s10-bpm.is-boosted .s10-bpm-ticks line {
+  animation-duration: 1.3s;
+}
+
+.s10-bpm-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.s10-heart {
+  margin-bottom: 8px;
+  animation: s10-heartbeat 1s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+}
+
+.s10-bpm.is-boosted .s10-heart {
+  animation-duration: 0.72s;
+}
+
+.s10-bpm-num {
+  font-size: 25px;
+  font-weight: 800;
+  color: #362e29;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.s10-bpm-unit {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #8c8279;
+  letter-spacing: 0.04em;
+}
+
+/* ==================== Card 4: Distance ==================== */
+.s10-distance {
+  left: 37px;
+  top: 961px;
+  width: 257px;
+  height: 199px;
+  border-radius: 28px;
+  background: #f7f0ea;
+  padding: 23px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.s10-distance-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.s10-distance-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #8c837a;
+  letter-spacing: 0.02em;
+  margin-bottom: 5px;
+}
+
+.s10-distance-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+}
+
+.s10-distance-val strong {
+  font-size: 27px;
+  font-weight: 800;
+  color: #362e29;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.s10-distance-val span {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #5c534c;
+}
+
+.s10-avatars {
+  display: flex;
+  align-items: center;
+  margin-top: -1px;
+}
+
+.s10-avatar {
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #f7f0ea;
+  box-sizing: border-box;
+  transition: transform 220ms ease;
+}
+
+.s10-avatar--second {
+  margin-left: -2px;
+}
+
+.s10-distance:hover .s10-avatar:first-child {
+  transform: translateX(-2px);
+}
+
+.s10-distance:hover .s10-avatar--second {
+  transform: translateX(2px);
+}
+
+.s10-distance-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.s10-run-pill {
+  flex: 1;
+  height: 39px;
+  border: none;
+  border-radius: 999px;
+  background: #3b322f;
+  color: #f7f0ea;
+  display: flex;
+  align-items: center;
+  padding: 0 18px 0 4px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 200ms ease, transform 160ms ease;
+}
+
+.s10-run-pill:hover {
+  background: #483d39;
+}
+
+.s10-run-pill:active {
+  transform: scale(0.97);
+}
+
+.s10-shoe-circle {
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  border: 1px solid rgb(247 240 234 / 22%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.s10-run-text {
+  flex: 1;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding-right: 12px;
+}
+
+.s10-arrow-circle {
+  width: 40px;
+  height: 39px;
+  border: none;
+  border-radius: 50%;
+  background: #3b322f;
+  color: #f7f0ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 200ms ease, transform 180ms ease;
+}
+
+.s10-arrow-circle:hover {
+  background: #4a3f3b;
+}
+
+.s10-arrow-circle:hover svg {
+  transform: translate(1.5px, -1.5px);
+}
+
+.s10-arrow-circle svg {
+  transition: transform 200ms ease;
+}
+
+.s10-arrow-circle:active {
+  transform: scale(0.94);
+}
+
+/* ==================== Card 5: Tracking Now ==================== */
+.s10-tracking {
+  left: 306px;
+  top: 750px;
+  width: 172px;
+  height: 409px;
+  border-radius: 30px;
+  background: #f7f0e9;
+  display: flex;
+  flex-direction: column;
+}
+
+.s10-tracking-head {
+  padding: 29px 16px 26px;
+  text-align: center;
+}
+
+.s10-tracking-sub {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.24;
+  color: #7c736b;
+  margin-bottom: 24px;
+}
+
+.s10-tracking-time {
+  font-size: 23px;
+  font-weight: 800;
+  color: #362e29;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.s10-tracking-divider {
+  height: 1px;
+  background: rgb(54 46 41 / 8%);
+  margin: 0 2px;
+}
+
+.s10-history {
+  list-style: none;
+  margin: 0;
+  padding: 30px 21px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.s10-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4b433d;
+  font-variant-numeric: tabular-nums;
+}
+
+.s10-tracking-controls {
+  margin-top: auto;
+  padding: 0 21px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 11px;
+}
+
+.s10-btn-stop {
+  width: 59px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid #362e29;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 150ms ease;
+}
+
+.s10-btn-stop:hover {
+  background: rgb(54 46 41 / 7%);
+}
+
+.s10-btn-stop:active {
+  transform: scale(0.94);
+}
+
+.s10-stop-sq {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: #362e29;
+}
+
+.s10-btn-pause {
+  width: 58px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: #e9952c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: filter 180ms ease, transform 150ms ease;
+}
+
+.s10-btn-pause:hover {
+  filter: brightness(1.06);
+}
+
+.s10-btn-pause:active {
+  transform: scale(0.94);
+}
+
+.s10-pause-bars {
+  display: flex;
+  gap: 3px;
+}
+
+.s10-pause-bars i {
+  display: block;
+  width: 2.5px;
+  height: 9px;
+  border-radius: 1px;
+  background: #322a25;
+}
+
+/* ==================== Card 6: Weight Loss ==================== */
+.s10-weight {
+  left: 487px;
+  top: 750px;
+  width: 572px;
+  height: 409px;
+  border-radius: 32px;
+  background: #2b2320;
+  color: #f7f0ea;
+}
+
+/* Subtle diagonal draped-fabric lighting matching the reference */
+.s10-weight-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(62% 55% at 72% 76%, rgb(92 78 70 / 28%) 0%, transparent 70%),
+    radial-gradient(50% 42% at 24% 62%, rgb(78 66 59 / 22%) 0%, transparent 68%),
+    linear-gradient(128deg, #241d1b 0%, #312926 28%, #26201e 50%, #372f2c 74%, #251f1d 100%);
+  pointer-events: none;
+}
+
+.s10-weight-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 36px 34px 0 36px;
+}
+
+.s10-scale-badge {
+  width: 53px;
+  height: 53px;
+  border-radius: 50%;
+  background: #f7f0ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 15px;
+}
+
+.s10-weight-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.s10-weight-eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: #b7ada5;
+}
+
+.s10-weight-titles h2 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  line-height: 1.08;
+}
+
+.s10-weight-head .s10-dots-menu {
+  margin-left: auto;
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
+.s10-chart-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+}
+
+.s10-chart-ylabel {
+  font-size: 12px;
+  fill: #9b928b;
+  font-variant-numeric: tabular-nums;
+}
+
+.s10-chart-xlabel {
+  font-size: 12.5px;
+  fill: #9b928b;
+  transition: fill 180ms ease;
+}
+
+.s10-chart-xlabel.is-active {
+  fill: #ffffff;
+  font-weight: 600;
+}
+
+.s10-chart-hit {
+  cursor: pointer;
+}
+
+.s10-chart-path {
+  stroke-dasharray: 640;
+  stroke-dashoffset: 640;
+  animation: s10-draw-curve 1.2s cubic-bezier(0.22, 1, 0.36, 1) 360ms forwards;
+}
+
+.s10-chart-vline {
+  transition: x1 260ms cubic-bezier(0.22, 1, 0.36, 1), x2 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s10-chart-active-node {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s10-chart-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: s10-ring-pulse 2.2s ease-in-out infinite;
+}
+
+.s10-tooltip {
+  position: absolute;
+  z-index: 3;
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: #f7f0ea;
+  color: #362e29;
+  font-size: 12px;
+  line-height: 31px;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 28%);
+  pointer-events: none;
+  transition: left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s10-tooltip strong {
+  font-weight: 800;
+}
+
+.s10-tooltip::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: #f7f0ea;
+  transform: translateY(-50%) rotate(45deg);
+  border-radius: 1px;
+}
+
+.s10-tooltip.is-right::after {
+  right: auto;
+  left: -4px;
+}
+
+/* ==================== Keyframes ==================== */
+@keyframes s10-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes s10-kenburns {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.012);
+  }
+}
+
+@keyframes s10-heartbeat {
+  0%, 100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.22);
+  }
+  28% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.14);
+  }
+  60% {
+    transform: scale(1);
+  }
+}
+
+@keyframes s10-tick-wave {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes s10-draw-curve {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes s10-ring-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s10-card,
+  .s10-portrait-img,
+  .s10-heart,
+  .s10-bpm-ticks line,
+  .s10-chart-pulse {
+    animation: none !important;
+  }
+  .s10-chart-path {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

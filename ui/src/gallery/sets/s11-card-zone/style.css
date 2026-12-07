@@ -1,0 +1,1274 @@
+.s11 {
+  position: absolute;
+  inset: 0;
+  background: #f6f6f6;
+  font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.s11-card {
+  position: absolute;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: s11-enter 640ms cubic-bezier(0.2, 0.9, 0.25, 1.08) both;
+  animation-delay: calc(var(--n) * 55ms);
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms ease;
+}
+
+.s11-card:hover {
+  transform: translateY(-3px);
+}
+
+/* =========================================================
+   1. Bank Balance
+   ========================================================= */
+.s11-bank {
+  left: 94px;
+  top: 370px;
+  width: 278px;
+  height: 279px;
+  border-radius: 30px;
+  background:
+    radial-gradient(110% 45% at 50% 0%, #3a3a3c 0%, #1c1c1e 55%, #111112 100%);
+  box-shadow:
+    0 16px 32px -16px rgb(40 30 90 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+.s11-bank-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 23px 20px 0 26px;
+}
+
+.s11-bank-label {
+  color: #e8e8ea;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.s11-bank-active {
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #54d17a;
+  background: #1a2d21;
+  border: 1px solid rgb(84 209 122 / 24%);
+  animation: s11-active-pulse 3.2s ease-in-out infinite;
+}
+
+.s11-bank-amount {
+  margin: 25px 0 0 26px;
+  font-size: 40.5px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  color: #ffffff;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.s11-bank-cents {
+  color: #7c7c80;
+}
+
+.s11-bank-stack {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  height: 117px;
+}
+
+.s11-visa {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 17px 21px 0;
+  font-family: inherit;
+  transition: transform 280ms cubic-bezier(0.2, 0.85, 0.25, 1), filter 220ms ease;
+}
+
+.s11-visa--top {
+  top: 0;
+  height: 75px;
+  border-radius: 22px 22px 0 0;
+  background: linear-gradient(180deg, #5652ea 0%, #6863f0 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 26%);
+  color: #ffffff;
+}
+
+.s11-visa--bot {
+  bottom: 0;
+  height: 62px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #a78efb 0%, #c6b5fa 100%);
+  box-shadow:
+    0 -4px 14px rgb(40 25 110 / 26%),
+    inset 0 1px 0 rgb(255 255 255 / 50%);
+  color: #4f2f9e;
+  padding-top: 19px;
+}
+
+.s11-bank:hover .s11-visa--top {
+  transform: translateY(-3px);
+}
+
+.s11-visa--top.is-selected {
+  filter: brightness(1.04);
+}
+
+.s11-visa--bot.is-selected {
+  transform: translateY(-4px);
+}
+
+.s11-visa-num {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.s11-visa-mark {
+  font-size: 16.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+/* =========================================================
+   4. Premium Banking
+   ========================================================= */
+.s11-premium {
+  left: 400px;
+  top: 370px;
+  width: 279px;
+  height: 215px;
+  border-radius: 32px;
+  background: #000000;
+  box-shadow: 0 16px 32px -18px rgb(0 0 0 / 55%);
+}
+
+.s11-prem-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.s11-prem-glint {
+  opacity: 0.45;
+  animation: s11-sheen 5.2s ease-in-out infinite;
+}
+
+.s11-prem-circles {
+  position: absolute;
+  left: 20px;
+  top: 19px;
+  width: 38px;
+  height: 24px;
+}
+
+.s11-prem-c1,
+.s11-prem-c2 {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.s11-prem-c1 {
+  left: 0;
+  background: rgb(255 255 255 / 26%);
+  backdrop-filter: blur(2px);
+}
+
+.s11-prem-c2 {
+  left: 13px;
+  background: rgb(255 255 255 / 72%);
+}
+
+.s11-prem-balance {
+  position: absolute;
+  right: 20px;
+  top: 16px;
+  text-align: right;
+  color: #ffffff;
+}
+
+.s11-prem-amount {
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  font-variant-numeric: tabular-nums;
+}
+
+.s11-prem-sub {
+  margin-top: 2px;
+  font-size: 7.8px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 82%);
+}
+
+.s11-prem-copy {
+  position: absolute;
+  left: 17px;
+  top: 86px;
+}
+
+.s11-prem-copy h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.s11-prem-copy p {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: #88888d;
+}
+
+.s11-prem-toggle {
+  position: absolute;
+  right: 17px;
+  bottom: 35px;
+  width: 27px;
+  height: 15px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  background: linear-gradient(90deg, #9ce034 0%, #589e18 100%);
+  display: flex;
+  align-items: center;
+  transition: background 220ms ease;
+}
+
+.s11-prem-toggle.is-off {
+  background: #333538;
+}
+
+.s11-prem-knob {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  transform: translateX(12px);
+  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.s11-prem-toggle.is-off .s11-prem-knob {
+  transform: translateX(0);
+}
+
+/* =========================================================
+   7. Crypto Wallet
+   ========================================================= */
+.s11-crypto {
+  left: 707px;
+  top: 370px;
+  width: 279px;
+  height: 282px;
+  border-radius: 42px;
+  background: #030303;
+  padding: 7px;
+  box-shadow: 0 16px 32px -16px rgb(0 0 0 / 45%);
+}
+
+.s11-crypto-screen {
+  position: relative;
+  height: 185px;
+  border-radius: 35px;
+  background: linear-gradient(180deg, #98ff80 0%, #9ff98b 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.s11-crypto-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #071406;
+}
+
+.s11-crypto-dot--tl { left: 17px; top: 18px; }
+.s11-crypto-dot--tr { right: 17px; top: 18px; }
+.s11-crypto-dot--bl { left: 17px; bottom: 18px; }
+.s11-crypto-dot--br { right: 17px; bottom: 18px; }
+
+.s11-crypto-coins {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.s11-coin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.8px solid #10240d;
+  display: grid;
+  place-items: center;
+  margin-left: -4px;
+  box-shadow: 0 2px 6px rgb(0 40 0 / 18%);
+  animation: s11-coin-float 3.6s ease-in-out infinite;
+  animation-delay: calc(var(--ci) * 0.25s);
+}
+
+.s11-coin:first-child { margin-left: 0; }
+.s11-coin--btc { background: #f49123; z-index: 1; }
+.s11-coin--bnb { background: #f2bc2e; z-index: 2; }
+.s11-coin--usdc { background: #2c74c7; z-index: 3; }
+.s11-coin--eth { background: #7f8db3; z-index: 4; }
+
+.s11-crypto-bal {
+  margin-top: 2px;
+  color: #0b5604;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.s11-crypto-whole {
+  font-size: 44px;
+  font-weight: 800;
+}
+
+.s11-crypto-cents {
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.s11-crypto-delta {
+  margin-top: 14px;
+  font-size: 19px;
+  font-weight: 600;
+  color: #0c6205;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.s11-crypto-dock {
+  height: 83px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+
+.s11-crypto-btn {
+  flex: 1;
+  height: 54px;
+  border: 0;
+  background: transparent;
+  color: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 400;
+  cursor: pointer;
+  border-radius: 18px;
+  transition: background 180ms ease, transform 140ms ease;
+}
+
+.s11-crypto-btn:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+.s11-crypto-btn:active {
+  transform: scale(0.95);
+}
+
+.s11-crypto-btn:hover .s11-crypto-swap-ico {
+  transform: rotate(180deg);
+}
+
+.s11-crypto-swap-ico {
+  transition: transform 380ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.s11-crypto-sep {
+  width: 1px;
+  height: 44px;
+  background: #353537;
+}
+
+/* =========================================================
+   2. The Lotus Reading Club
+   ========================================================= */
+.s11-lotus {
+  left: 94px;
+  top: 690px;
+  width: 278px;
+  height: 363px;
+  border-radius: 28px;
+  background: #000000;
+  box-shadow: 0 16px 32px -16px rgb(0 0 0 / 42%);
+}
+
+.s11-lotus-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: s11-lotus-drift 10s ease-in-out infinite alternate;
+}
+
+.s11-lotus-date {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  width: 44px;
+  height: 54px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 16%);
+}
+
+.s11-lotus-mon {
+  width: 100%;
+  height: 18px;
+  background: #1b1b1d;
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  display: grid;
+  place-items: center;
+}
+
+.s11-lotus-day {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a1a1c;
+  line-height: 1.1;
+}
+
+.s11-lotus-wk {
+  font-size: 9.5px;
+  color: #9b9b9f;
+  line-height: 1.15;
+}
+
+.s11-lotus-share {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 44px;
+  height: 49px;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  background: rgb(255 255 255 / 26%);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 180ms ease, transform 150ms ease;
+}
+
+.s11-lotus-share:hover {
+  background: rgb(255 255 255 / 38%);
+}
+
+.s11-lotus-share:active {
+  transform: scale(0.93);
+}
+
+.s11-lotus-share.is-shared {
+  background: rgb(84 209 122 / 42%);
+}
+
+.s11-lotus-content {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 68px;
+}
+
+.s11-lotus-content h3 {
+  margin: 0 0 9px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 31.5px;
+  font-weight: 400;
+  line-height: 1.09;
+  letter-spacing: -0.01em;
+  color: #f3f3f1;
+}
+
+.s11-lotus-content p {
+  margin: 0;
+  font-size: 11.2px;
+  line-height: 1.4;
+  color: #9e9ea2;
+}
+
+.s11-lotus-cta {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  height: 42px;
+  border: 0;
+  border-radius: 15px;
+  background: #ffffff;
+  color: #111113;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 150ms ease, background 180ms ease, color 180ms ease;
+}
+
+.s11-lotus-cta:hover {
+  background: #f2f2f4;
+}
+
+.s11-lotus-cta:active {
+  transform: scale(0.97);
+}
+
+.s11-lotus-cta.is-joined {
+  background: #232326;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
+}
+
+/* =========================================================
+   5. Taxi!
+   ========================================================= */
+.s11-taxi {
+  left: 398px;
+  top: 622px;
+  width: 284px;
+  height: 287px;
+  border-radius: 48px;
+  background: #ffcd02;
+  box-shadow: 0 14px 32px -12px rgb(255 205 2 / 58%);
+}
+
+.s11-taxi-cur {
+  position: absolute;
+  left: 31px;
+  top: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c59b00;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.s11-taxi-nav {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #d4a800;
+  display: grid;
+  place-items: center;
+}
+
+.s11-taxi-addr {
+  position: absolute;
+  left: 31px;
+  top: 74px;
+  font-style: normal;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.018em;
+  color: #241e00;
+}
+
+.s11-taxi-man {
+  position: absolute;
+  right: 34px;
+  top: 29px;
+  overflow: visible;
+}
+
+.s11-taxi-arm {
+  transform-origin: 28px 38px;
+  animation: s11-wave-arm 2.4s ease-in-out infinite;
+}
+
+.s11-taxi-btn {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 11px;
+  height: 116px;
+  border: 0;
+  border-radius: 38px;
+  background: #241f02;
+  color: #ffcd02;
+  font-family: inherit;
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 150ms ease, background 180ms ease;
+}
+
+.s11-taxi-btn:hover {
+  background: #1a1601;
+}
+
+.s11-taxi-btn:active {
+  transform: scale(0.97);
+}
+
+.s11-taxi-eta {
+  font-size: 28px;
+  letter-spacing: -0.015em;
+  animation: s11-active-pulse 1.6s ease-in-out infinite;
+}
+
+/* =========================================================
+   8. Apple Job Card
+   ========================================================= */
+.s11-apple {
+  left: 708px;
+  top: 701px;
+  width: 277px;
+  height: 316px;
+  border-radius: 34px;
+  background: #ffffff;
+  box-shadow:
+    0 14px 28px -10px rgb(0 0 0 / 13%),
+    0 2px 6px rgb(0 0 0 / 4%);
+}
+
+.s11-apple-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 18px 20px 0;
+}
+
+.s11-apple-logo {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #3c3c3f 0%, #151517 100%);
+  box-shadow:
+    0 4px 10px rgb(0 0 0 / 22%),
+    inset 0 1px 0 rgb(255 255 255 / 28%);
+  display: grid;
+  place-items: center;
+}
+
+.s11-apple-cal {
+  width: 31px;
+  height: 36px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #ececee;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 8%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.s11-apple-mon {
+  width: 100%;
+  height: 12px;
+  background: #242426;
+  color: #ffffff;
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  display: grid;
+  place-items: center;
+}
+
+.s11-apple-day {
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #1f1f21;
+  line-height: 1.05;
+}
+
+.s11-apple-wk {
+  font-size: 6.2px;
+  color: #9c9ca0;
+  line-height: 1.1;
+}
+
+.s11-apple-org {
+  margin: 22px 20px 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.s11-apple-org strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #242426;
+}
+
+.s11-apple-org span {
+  font-size: 8.5px;
+  color: #a4a4a8;
+}
+
+.s11-apple-role {
+  margin: 5px 20px 0;
+  font-size: 16.5px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: #1d1d1f;
+}
+
+.s11-apple-tags {
+  margin: 10px 20px 0;
+  display: flex;
+  gap: 6px;
+}
+
+.s11-apple-tags span {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #f1f1f3;
+  color: #5a5a5e;
+  font-size: 8.5px;
+  font-weight: 500;
+}
+
+.s11-apple-meta {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 199px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.s11-apple-pay strong {
+  font-size: 16.5px;
+  font-weight: 500;
+  color: #1d1d1f;
+  letter-spacing: -0.015em;
+}
+
+.s11-apple-pay span {
+  margin-left: 2px;
+  font-size: 8.5px;
+  color: #7c7c80;
+}
+
+.s11-apple-loc {
+  font-size: 10px;
+  color: #4a4a4e;
+}
+
+.s11-apple-div {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 229px;
+  height: 1px;
+  background: #efefef;
+}
+
+.s11-apple-apply {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  height: 43px;
+  border: 0;
+  border-radius: 13px;
+  cursor: pointer;
+  overflow: hidden;
+  color: #ededef;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  background:
+    radial-gradient(85% 45% at 50% 10%, rgb(255 255 255 / 26%) 0%, transparent 70%),
+    linear-gradient(180deg, #4b4d4e 0%, #232425 48%, #161718 100%);
+  box-shadow:
+    0 8px 18px -6px rgb(0 0 0 / 50%),
+    inset 0 2px 3px rgb(255 255 255 / 22%),
+    inset 0 -2px 4px rgb(0 0 0 / 60%);
+  transition: transform 150ms ease, filter 180ms ease;
+}
+
+.s11-apple-apply::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 16%) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: s11-btn-sheen 4.8s ease-in-out infinite;
+}
+
+.s11-apple-apply:hover {
+  filter: brightness(1.08);
+}
+
+.s11-apple-apply:active {
+  transform: scale(0.97);
+}
+
+.s11-apple-apply.is-applied {
+  background: linear-gradient(180deg, #2d7a47 0%, #1a4d2c 100%);
+}
+
+/* =========================================================
+   3. Dune Messiah
+   ========================================================= */
+.s11-dune {
+  left: 94px;
+  top: 1090px;
+  width: 278px;
+  height: 133px;
+  border-radius: 22px;
+  background:
+    radial-gradient(100% 72% at 52% -8%, #5e3b05 0%, #251502 44%, #050302 82%);
+  box-shadow: 0 12px 26px -12px rgb(212 138 22 / 48%);
+}
+
+.s11-dune-badge {
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  display: grid;
+  place-items: center;
+}
+
+.s11-dune-cover {
+  position: absolute;
+  left: 193px;
+  top: 14px;
+  width: 71px;
+  height: 70px;
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 45%);
+}
+
+.s11-dune-info {
+  position: absolute;
+  left: 14px;
+  top: 52px;
+}
+
+.s11-dune-info h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 500;
+  color: #f6f6f6;
+  letter-spacing: -0.015em;
+}
+
+.s11-dune-info p {
+  margin: 3px 0 0;
+  font-size: 9.5px;
+  color: #959089;
+  letter-spacing: -0.005em;
+}
+
+.s11-dune-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  height: 23px;
+  border-radius: 999px;
+  background: #171615;
+  padding: 3px 10px 3px 3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s11-dune-segs {
+  flex: 1;
+  height: 15px;
+  display: flex;
+  gap: 1.5px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.s11-dune-seg {
+  position: relative;
+  border: 0;
+  padding: 0;
+  height: 100%;
+  background: #333230;
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+
+.s11-dune-seg:hover {
+  background: #4b4946;
+}
+
+.s11-dune-seg.is-filled {
+  background: #f5f5f5;
+}
+
+.s11-dune-seg.is-cursor::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: #e2a23b;
+  box-shadow: 0 0 6px #e2a23b;
+  animation: s11-cursor-blink 2s ease-in-out infinite;
+}
+
+.s11-dune-left {
+  font-size: 9.2px;
+  color: #b7b3ae;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================
+   6. Mail / Photolab
+   ========================================================= */
+.s11-mail {
+  left: 400px;
+  top: 942px;
+  width: 279px;
+  height: 283px;
+  border-radius: 48px;
+  background: #27282a;
+  box-shadow: 0 18px 34px -16px rgb(0 0 0 / 48%);
+  cursor: pointer;
+}
+
+.s11-mail-pocket {
+  position: absolute;
+  left: 25px;
+  right: 25px;
+  top: 86px;
+  height: 70px;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(180deg, #626468 0%, #3d3e42 100%);
+}
+
+.s11-mail-inserts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.s11-mail-photo {
+  position: absolute;
+  border-radius: 11px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 32%);
+  transition: transform 340ms cubic-bezier(0.2, 0.9, 0.25, 1.1);
+}
+
+.s11-mail-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.s11-mail-photo--2 {
+  left: 170px;
+  top: 63px;
+  width: 68px;
+  height: 98px;
+  transform: rotate(15deg);
+}
+
+.s11-mail-photo--1 {
+  left: 132px;
+  top: 43px;
+  width: 72px;
+  height: 112px;
+  transform: rotate(6deg);
+}
+
+.s11-mail-letter {
+  position: absolute;
+  left: 42px;
+  top: 26px;
+  width: 128px;
+  height: 148px;
+  padding: 13px 13px 12px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  transform: rotate(-5.5deg);
+  transition: transform 340ms cubic-bezier(0.2, 0.9, 0.25, 1.1);
+}
+
+.s11-mail:hover .s11-mail-letter,
+.s11-mail.is-open .s11-mail-letter {
+  transform: rotate(-7deg) translateY(-9px);
+}
+
+.s11-mail:hover .s11-mail-photo--1,
+.s11-mail.is-open .s11-mail-photo--1 {
+  transform: rotate(9deg) translate(3px, -10px);
+}
+
+.s11-mail:hover .s11-mail-photo--2,
+.s11-mail.is-open .s11-mail-photo--2 {
+  transform: rotate(20deg) translate(7px, -7px);
+}
+
+.s11-mail-from {
+  font-size: 16px;
+  font-weight: 500;
+  color: #b4b5b8;
+  line-height: 1.22;
+}
+
+.s11-mail-sender,
+.s11-mail-subj {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1c1c1e;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+}
+
+.s11-mail-count {
+  position: absolute;
+  right: 12px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #c2c3c6;
+  font-size: 16.5px;
+  font-weight: 500;
+}
+
+.s11-mail-env {
+  position: absolute;
+  left: 25px;
+  bottom: 25px;
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 28%));
+  pointer-events: none;
+}
+
+.s11-mail-meta {
+  position: absolute;
+  left: 25px;
+  right: 25px;
+  bottom: 44px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.s11-mail-time {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #8f9195;
+  line-height: 1.35;
+}
+
+.s11-mail-addr {
+  font-size: 13.5px;
+  font-weight: 400;
+  color: #939599;
+  line-height: 1.35;
+}
+
+/* =========================================================
+   9. NASA Apollo 11
+   ========================================================= */
+.s11-nasa {
+  left: 707px;
+  top: 1070px;
+  width: 279px;
+  height: 150px;
+  border-radius: 18px;
+  background: #040404;
+  box-shadow: 0 14px 28px -12px rgb(0 0 0 / 35%);
+}
+
+.s11-nasa-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: s11-ken-burns 14s ease-in-out infinite alternate;
+}
+
+.s11-nasa-top {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.s11-nasa-date {
+  font-size: 8.2px;
+  color: #d6d6da;
+  font-weight: 500;
+}
+
+.s11-nasa-foot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 15px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.s11-nasa-copy h3 {
+  margin: 0 0 4px;
+  font-size: 17.5px;
+  font-weight: 500;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 35%);
+}
+
+.s11-nasa-copy p {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.32;
+  color: #f0f0f2;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+
+.s11-nasa-more {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(46 44 48 / 72%);
+  backdrop-filter: blur(8px);
+  color: #f4f4f6;
+  font-family: inherit;
+  font-size: 8.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 180ms ease, transform 140ms ease;
+}
+
+.s11-nasa-more:hover {
+  background: rgb(65 62 68 / 86%);
+}
+
+.s11-nasa-more:active {
+  transform: scale(0.94);
+}
+
+/* =========================================================
+   Keyframes & Reduced Motion
+   ========================================================= */
+@keyframes s11-enter {
+  from { opacity: 0; transform: translateY(16px) scale(0.975); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes s11-active-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(84 209 122 / 0%); }
+  50% { box-shadow: 0 0 10px 1px rgb(84 209 122 / 24%); }
+}
+
+@keyframes s11-sheen {
+  0%, 72%, 100% { transform: translateX(0); opacity: 0; }
+  80% { opacity: 0.42; }
+  94% { transform: translateX(380px); opacity: 0; }
+}
+
+@keyframes s11-coin-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes s11-lotus-drift {
+  0% { transform: scale(1) translate(0, 0); }
+  100% { transform: scale(1.045) translate(0, -4px); }
+}
+
+@keyframes s11-wave-arm {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-9deg); }
+  50% { transform: rotate(4deg); }
+  75% { transform: rotate(-6deg); }
+}
+
+@keyframes s11-btn-sheen {
+  0%, 75%, 100% { transform: translateX(-120%); }
+  95% { transform: translateX(130%); }
+}
+
+@keyframes s11-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes s11-ken-burns {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06) translate(-2px, -2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s11-card,
+  .s11-bank-active,
+  .s11-prem-glint,
+  .s11-coin,
+  .s11-lotus-bg,
+  .s11-taxi-arm,
+  .s11-apple-apply::after,
+  .s11-dune-seg.is-cursor::after,
+  .s11-nasa-bg,
+  .s11-taxi-eta {
+    animation: none !important;
+  }
+}
