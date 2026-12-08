@@ -13,6 +13,7 @@ export type ImageRequest = Generation & { plugin_id?: string; wiring?: Wiring }
 export type Run = {
   id: string
   status: 'running' | 'succeeded' | 'failed' | 'interrupted'
+  progress?: number | null
   error?: string | null
   request?: ImageRequest | (H3Request & { wiring?: Wiring })
   report?: { generation?: Omit<Generation, 'offload_to_cpu'>; offload_to_cpu?: boolean; engine_ms?: number; output_sha256?: string } | null

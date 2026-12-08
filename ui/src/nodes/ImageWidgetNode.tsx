@@ -1,9 +1,10 @@
 import type { FormEvent } from 'react'
-import { ArrowRight, Dice5, Sparkles } from 'lucide-react'
+import { ArrowRight, Cpu, Dice5, Maximize2, Sliders, Sparkles } from 'lucide-react'
 import { Notice, Status } from '../components/Feedback'
 import { WorkspaceSelect } from '../WorkspaceSelect'
 import { runImage, type Run } from '../types'
 import type { Draft, ImageNode } from '../workflow'
+import { useGenerationProgress } from './useGenerationProgress'
 
 const numberFields = [
   ['width', 'WIDTH', '宽度', 64, 2048, 32],
@@ -11,6 +12,9 @@ const numberFields = [
   ['steps', 'STEPS', '步数', 1, 50, 1],
   ['seed', 'SEED', '种子', 0, 4294967295, 1],
 ] as const
+
+const RING_R = 40
+const RING_C = 2 * Math.PI * RING_R
 
 function gcd(a: number, b: number): number {
   let x = Math.abs(Math.round(a))
@@ -26,13 +30,7 @@ function aspectSummary(widthRaw: string, heightRaw: string) {
   const rw = Math.round(w / factor)
   const rh = Math.round(h / factor)
   const ratio = rw <= 32 && rh <= 32 ? `${rw}:${rh}` : `${(w / h).toFixed(2)}:1`
-  const maxDim = Math.max(w, h)
-  return {
-    label: `${w} × ${h}`,
-    ratio,
-    boxWidth: Math.max(14, Math.round((w / maxDim) * 32)),
-    boxHeight: Math.max(14, Math.round((h / maxDim) * 32)),
-  }
+  return { label: `${w} × ${h}`, ratio }
 }
 
 export function ImageWidgetNode({
@@ -52,45 +50,103 @@ export function ImageWidgetNode({
   const { draft } = node
   const working = submitting || run?.status === 'running'
   const aspect = aspectSummary(draft.width, draft.height)
+  const effectiveSteps = Math.max(1, Number.parseInt(wiredSampler ? wiredSampler.steps : draft.steps, 10) || 8)
+  const effectiveMethod = (wiredSampler?.method ?? 'euler').toUpperCase()
+  const progress = useGenerationProgress(run, working, Math.max(8, effectiveSteps * 1.4))
+  const ringOffset = RING_C * (1 - progress.ratio)
+  const residencyLabel = draft.weight_storage === 'disk' ? '磁盘流式' : draft.offload_to_cpu ? 'CPU 驻留' : '引擎默认'
 
-  return <article className="workflow-node-content workflow-image-node widget-card widget-card--image" data-working={working || undefined}>
-    <div className="widget-aurora" aria-hidden="true" />
-    <div className="widget-bottom-glow widget-bottom-glow--image" aria-hidden="true" />
-
-    <div className="widget-image-hero" data-workflow-drag-handle>
-      <div className="widget-viewfinder" aria-hidden="true" title={`画幅 ${aspect.label}`}>
-        <span className="widget-viewfinder__frame" style={{ width: aspect.boxWidth, height: aspect.boxHeight }}>
-          <small>{aspect.ratio}</small>
-        </span>
-      </div>
-      <div className="widget-image-hero__copy">
-        <div className="widget-image-hero__row">
-          <h2 className="widget-image-hero__title">图像生成</h2>
-          {run && <Status value={run.status} />}
-        </div>
-        <div className="widget-telemetry-bar" aria-hidden="true">
-          <span className="widget-telemetry-pill">{aspect.label}</span>
-          <span className="widget-telemetry-pill">
-            {wiredSampler ? `${(wiredSampler.method ?? 'euler').toUpperCase()} · ${wiredSampler.steps}步` : `EULER · ${draft.steps}步`}
-          </span>
-        </div>
-      </div>
+  return <article className="workflow-node-content workflow-image-node widget-card widget-s13 widget-s13--image" data-working={working || undefined}>
+    <div className="widget-s13__aurora" aria-hidden="true" />
+    <div className="widget-s13__stars" aria-hidden="true">
+      <span className="widget-s13__star widget-s13__star--1" />
+      <span className="widget-s13__star widget-s13__star--2" />
+      <span className="widget-s13__star widget-s13__star--3" />
     </div>
 
-    <div className="workflow-node__scroll" data-workflow-interactive>
-      <form className="workflow-node__form ui-pad-sm" onSubmit={onSubmit}>
-        <div className="widget-composer-well">
-          <label className="widget-composer-well__label" htmlFor={`${node.id}-prompt`}>
-            <Sparkles size={11} aria-hidden="true" /> PROMPT
-          </label>
-          <textarea className="ui-textarea widget-prompt" id={`${node.id}-prompt`} placeholder="描述你想生成的画面…"
+    {/* S13 Good Evening Header */}
+    <header className="widget-s13__header" data-workflow-drag-handle>
+      <div className="widget-s13__greeting">
+        <span className="widget-s13__eyebrow">Z-Image Studio,</span>
+        <h2 className="widget-s13__title">图像生成</h2>
+      </div>
+      <div className="widget-s13__header-right">
+        {run && <Status value={run.status} />}
+        <div className="widget-s13__emblem" aria-hidden="true">
+          <Sparkles size={28} strokeWidth={1.75} />
+        </div>
+      </div>
+    </header>
+
+    {/* S13 Ring + 3 Stage Summary */}
+    <section className="widget-s13__summary" data-workflow-drag-handle>
+      <div className={`widget-s13__ring-box is-${progress.tone}`} role="progressbar"
+        aria-label="图像生成进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
+        <svg className="widget-s13__ring-svg" viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+          <circle cx="48" cy="48" r="42" className="widget-s13__ring-disc" />
+          <circle cx="48" cy="48" r={RING_R} fill="none" className="widget-s13__ring-track" strokeWidth="6.5" />
+          <circle
+            className="widget-s13__ring-arc"
+            cx="48"
+            cy="48"
+            r={RING_R}
+            fill="none"
+            strokeWidth="6.5"
+            strokeLinecap="round"
+            strokeDasharray={RING_C}
+            strokeDashoffset={ringOffset}
+            transform="rotate(-90 48 48)"
+          />
+        </svg>
+        <div className="widget-s13__ring-copy">
+          <span className="widget-s13__ring-label">{progress.label}</span>
+          <strong className="widget-s13__ring-val">{progress.percent}%</strong>
+          <span className="widget-s13__ring-sub">{aspect.ratio} · {effectiveSteps}步</span>
+        </div>
+      </div>
+
+      <div className="widget-s13__stages">
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Maximize2 size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>分辨率</span>
+            <strong>{aspect.label}</strong>
+          </div>
+        </div>
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Sliders size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>采样算法</span>
+            <strong>{effectiveMethod} · {effectiveSteps}步</strong>
+          </div>
+        </div>
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Cpu size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>权重策略</span>
+            <strong>{residencyLabel}</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div className="workflow-node__scroll widget-s13__body" data-workflow-interactive>
+      <form className="workflow-node__form widget-s13__form" onSubmit={onSubmit}>
+        {/* S13 Frosted Glass Prompt Card */}
+        <div className="widget-s13__glass-card widget-s13__prompt-card">
+          <div className="widget-s13__card-head">
+            <span className="widget-s13__pulse-badge" aria-hidden="true"><Sparkles size={12} /></span>
+            <label className="widget-s13__card-title" htmlFor={`${node.id}-prompt`}>提示词 · PROMPT</label>
+          </div>
+          <textarea className="ui-textarea widget-prompt widget-s13__textarea" id={`${node.id}-prompt`} placeholder="描述你想生成的画面…"
             aria-label="提示词" value={draft.prompt} required={!confirming}
             onChange={(event) => onDraft({ ...draft, prompt: event.target.value })} />
         </div>
 
-        <div className="field-grid">
+        {/* S13 Frosted Parameter Grid */}
+        <div className="field-grid widget-s13__grid">
           {numberFields.map(([key, tag, label, min, max, step]) =>
-            <div className="widget-metric-input" key={key}>
+            <div className="widget-s13__metric" key={key}>
               <label htmlFor={`${node.id}-${key}`}>
                 <span>{tag} · {label}</span>
                 {wiredSampler && (key === 'steps' || key === 'seed') && <span className="widget-wired-dot" title="由采样器节点控制" />}
@@ -106,20 +162,21 @@ export function ImageWidgetNode({
             </div>)}
         </div>
 
-        {node.wiringMode === 'explicit' ? <div className="ui-field widget-tile widget-tile--frosted">
-          <label className="ui-label" htmlFor={node.id + '-residency'}>权重加载方式</label>
+        {/* S13 Glass Banner for Weight Storage */}
+        {node.wiringMode === 'explicit' ? <div className="ui-field widget-s13__banner">
+          <label className="widget-s13__banner-label" htmlFor={node.id + '-residency'}>权重加载方式</label>
           <WorkspaceSelect id={node.id + '-residency'} label="权重加载方式" compact
             value={draft.weight_storage === 'disk' ? 'disk' : draft.offload_to_cpu ? 'cpu' : 'default'}
             options={[{ value: 'disk', label: '按需从磁盘读取' }, { value: 'cpu', label: '驻留 CPU 内存' }, { value: 'default', label: '引擎默认' }]}
             onChange={(value) => onDraft({ ...draft, weight_storage: value === 'disk' ? 'disk' : undefined, offload_to_cpu: value === 'cpu' })} />
-          {draft.weight_storage === 'disk' && <span className="ui-hint">显存分段预算 2 GiB</span>}
-        </div> : <div className="toggle-label ui-label widget-tile widget-tile--row">
-          <span id={`${node.id}-offload-label`}>权重卸载到 CPU</span>
+          {draft.weight_storage === 'disk' && <span className="widget-s13__hint">显存分段预算 2 GiB</span>}
+        </div> : <div className="toggle-label widget-s13__banner widget-s13__banner--row">
+          <span id={`${node.id}-offload-label`} className="widget-s13__banner-label">权重卸载到 CPU</span>
           <button type="button" className="ui-switch" role="switch" aria-labelledby={`${node.id}-offload-label`}
             aria-checked={draft.offload_to_cpu} onClick={() => onDraft({ ...draft, offload_to_cpu: !draft.offload_to_cpu })} />
         </div>}
 
-        <button className="ui-btn ui-btn--primary ui-btn--sm ui-btn--block widget-cta-btn widget-cta-btn--image" type="submit" formNoValidate={confirming} disabled={!canSubmit}>
+        <button className="ui-btn ui-btn--primary ui-btn--sm ui-btn--block widget-s13__cta" type="submit" formNoValidate={confirming} disabled={!canSubmit}>
           {working ? <span className="ui-spinner" aria-hidden="true" /> : <Sparkles size={15} />}
           {submitting ? '提交中' : confirming ? '确认上次提交' : working ? '生成中' : '生成图片'}
         </button>

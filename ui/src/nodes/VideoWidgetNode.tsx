@@ -1,8 +1,10 @@
-import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, CircleAlert, Film, Link2, Sparkles, Upload } from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowRight, CircleAlert, Clapperboard, Film, Link2, Maximize2, Sparkles, Upload, Volume2 } from 'lucide-react'
 import { API, errorText, request } from '../api'
 import { WorkspaceSelect } from '../WorkspaceSelect'
+import type { Run } from '../types'
 import type { H3Model, ImageNode, SamplerNode, VideoDraft, VideoNode, VideoOperation } from '../workflow'
+import { useGenerationProgress } from './useGenerationProgress'
 
 type Props = {
   node: VideoNode
@@ -10,6 +12,7 @@ type Props = {
   wiredSampler?: SamplerNode
   models: H3Model[] | null
   model?: H3Model
+  run?: Run
   status?: ReactNode
   issue: string
   result: boolean
@@ -40,14 +43,15 @@ const modes: [VideoOperation, string][] = [
   ['video.image_to_video@1', '首帧图生视频'],
 ]
 
-const WAVEFORM_BARS = [34, 68, 48, 92, 62, 84, 42, 74, 96, 54, 70, 36]
+const RING_R = 40
+const RING_C = 2 * Math.PI * RING_R
 
 function modelChoice(model: H3Model): string {
   return model.model_digest + '/' + model.profile_id
 }
 
 export function VideoWidgetNode({
-  node, models, model, status, issue, result, working, confirming, submitting, canSubmit, showModelRefresh,
+  node, models, model, run, status, issue, result, working, confirming, submitting, canSubmit, showModelRefresh,
   onDraft, onRefreshModels, onSubmit, onResult, linkedFrame, wiredSampler,
 }: Props) {
   const { draft, id } = node
@@ -60,7 +64,11 @@ export function VideoWidgetNode({
   const brokenFrame = usingFrame && Boolean(draft.firstFrame) && unreadableFrame === draft.firstFrame
   const frozen = confirming || submitting
   const framesNum = Math.max(1, Number.parseInt(draft.frames, 10) || 22)
+  const stepsNum = Math.max(1, Number.parseInt(wiredSampler ? wiredSampler.steps : draft.steps, 10) || 12)
   const durationSec = (framesNum / 24).toFixed(1)
+  const progress = useGenerationProgress(run, working, Math.max(18, stepsNum * 2.5 + framesNum * 0.45))
+  const ringOffset = RING_C * (1 - progress.ratio)
+  const modeLabel = usingFrame ? '首帧图生' : '文生视频'
 
   const modelOptions = (models ?? []).map((item) => ({
     value: modelChoice(item),
@@ -92,31 +100,86 @@ export function VideoWidgetNode({
     }
   }
 
-  return <article className="workflow-node-content workflow-video-node widget-card widget-card--video" data-working={working || undefined}>
-    <div className="widget-aurora" aria-hidden="true" />
-    <div className="widget-bottom-glow widget-bottom-glow--video" aria-hidden="true" />
-
-    <div className="widget-cinema-banner" data-workflow-drag-handle>
-      <div className="widget-cinema-banner__copy">
-        <div className="widget-cinema-banner__row">
-          <h2 className="widget-cinema-banner__title">H3 影音生成</h2>
-          {status}
-        </div>
-        <span className="widget-cinema-banner__meta">
-          {draft.width || '512'}×{draft.height || '288'} · {framesNum}F ({durationSec}s) · 24FPS + AUDIO
-        </span>
-      </div>
-      <div className={`widget-waveform widget-waveform--cinema${working ? ' is-live' : ''}`} aria-hidden="true" title="原生 24fps 视频 + 32kHz 音轨">
-        {WAVEFORM_BARS.map((height, idx) => <span key={idx} style={{ '--bar-h': `${height}%`, '--bar-i': idx } as CSSProperties} />)}
-      </div>
+  return <article className="workflow-node-content workflow-video-node widget-card widget-s13 widget-s13--video" data-working={working || undefined}>
+    <div className="widget-s13__aurora" aria-hidden="true" />
+    <div className="widget-s13__stars" aria-hidden="true">
+      <span className="widget-s13__star widget-s13__star--1" />
+      <span className="widget-s13__star widget-s13__star--2" />
+      <span className="widget-s13__star widget-s13__star--3" />
     </div>
 
-    <div className="workflow-node__scroll" data-workflow-interactive>
-      <form className="workflow-node__form ui-pad-sm" onSubmit={onSubmit}>
-        <div className="widget-frosted-dock">
+    {/* S13 Good Evening Header */}
+    <header className="widget-s13__header" data-workflow-drag-handle>
+      <div className="widget-s13__greeting">
+        <span className="widget-s13__eyebrow">H3 Cinema Studio,</span>
+        <h2 className="widget-s13__title">H3 影音生成</h2>
+      </div>
+      <div className="widget-s13__header-right">
+        {status}
+        <div className="widget-s13__emblem" aria-hidden="true">
+          <Film size={28} strokeWidth={1.75} />
+        </div>
+      </div>
+    </header>
+
+    {/* S13 Ring + 3 Stage Summary */}
+    <section className="widget-s13__summary" data-workflow-drag-handle>
+      <div className={`widget-s13__ring-box is-${progress.tone}`} role="progressbar"
+        aria-label="H3 视频生成进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
+        <svg className="widget-s13__ring-svg" viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+          <circle cx="48" cy="48" r="42" className="widget-s13__ring-disc" />
+          <circle cx="48" cy="48" r={RING_R} fill="none" className="widget-s13__ring-track" strokeWidth="6.5" />
+          <circle
+            className="widget-s13__ring-arc"
+            cx="48"
+            cy="48"
+            r={RING_R}
+            fill="none"
+            strokeWidth="6.5"
+            strokeLinecap="round"
+            strokeDasharray={RING_C}
+            strokeDashoffset={ringOffset}
+            transform="rotate(-90 48 48)"
+          />
+        </svg>
+        <div className="widget-s13__ring-copy">
+          <span className="widget-s13__ring-label">{progress.label}</span>
+          <strong className="widget-s13__ring-val">{progress.percent}%</strong>
+          <span className="widget-s13__ring-sub">{durationSec}s · {framesNum}帧</span>
+        </div>
+      </div>
+
+      <div className="widget-s13__stages">
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Maximize2 size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>画幅尺寸</span>
+            <strong>{draft.width || '512'} × {draft.height || '288'}</strong>
+          </div>
+        </div>
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Volume2 size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>声画轨道</span>
+            <strong>24FPS · 32kHz</strong>
+          </div>
+        </div>
+        <div className="widget-s13__stage">
+          <span className="widget-s13__stage-tile"><Clapperboard size={13} aria-hidden="true" /></span>
+          <div className="widget-s13__stage-meta">
+            <span>生成模式</span>
+            <strong>{modeLabel}</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div className="workflow-node__scroll widget-s13__body" data-workflow-interactive>
+      <form className="workflow-node__form widget-s13__form" onSubmit={onSubmit}>
+        <div className="widget-s13__banner">
           <div className="field-grid">
             <div className="ui-field">
-              <label className="ui-label" htmlFor={id + '-model'}>H3 模型</label>
+              <label className="widget-s13__banner-label" htmlFor={id + '-model'}>H3 模型</label>
               <WorkspaceSelect id={id + '-model'} label="H3 模型" value={model ? modelChoice(model) : ''}
                 options={modelOptions} compact disabled={frozen || node.wiringMode === 'explicit' || !models?.some((item) => item.ready)}
                 onChange={(value) => {
@@ -125,14 +188,14 @@ export function VideoWidgetNode({
                 }} />
             </div>
             <div className="ui-field">
-              <label className="ui-label" htmlFor={id + '-mode'}>生成方式</label>
+              <label className="widget-s13__banner-label" htmlFor={id + '-mode'}>生成方式</label>
               <WorkspaceSelect id={id + '-mode'} label="生成方式" value={linkedFrame ? 'video.image_to_video@1' : draft.operation} compact disabled={frozen || !!linkedFrame}
                 options={modes.map(([value, label]) => ({ value, label, disabled: !!model && !model.operations.includes(value) }))}
                 onChange={(operation) => onDraft({ operation })} />
             </div>
           </div>
-          {node.wiringMode === 'explicit' && <div className="ui-field widget-dock-sub">
-            <label className="ui-label" htmlFor={id + '-budget'}>显存分段预算</label>
+          {node.wiringMode === 'explicit' && <div className="ui-field widget-s13__banner-sub">
+            <label className="widget-s13__banner-label" htmlFor={id + '-budget'}>显存分段预算</label>
             <WorkspaceSelect id={id + '-budget'} label="显存分段预算" compact disabled={frozen}
               value={draft.vramBudgetGib === 2 ? '2' : '7'}
               options={[{ value: '2', label: '2 GiB' }, { value: '7', label: '7 GiB' }]}
@@ -140,13 +203,13 @@ export function VideoWidgetNode({
           </div>}
         </div>
 
-        {linkedFrame && <div className="ui-field widget-film-slot widget-film-slot--linked">
-          <span className="ui-label"><Link2 size={11} aria-hidden="true" /> 首帧图片 · 链路注入</span>
-          <span className="ui-hint">来自图像生成 · {linkedFrame.draft.prompt || '待填写提示词'}</span>
+        {linkedFrame && <div className="ui-field widget-s13__banner widget-s13__banner--linked">
+          <span className="widget-s13__banner-label"><Link2 size={11} aria-hidden="true" /> 首帧图片 · 链路注入</span>
+          <span className="widget-s13__hint">来自图像生成 · {linkedFrame.draft.prompt || '待填写提示词'}</span>
         </div>}
 
-        {usingFrame && !linkedFrame && <div className="ui-field widget-film-slot">
-          <label className="ui-label" htmlFor={id + '-choose-frame'}>首帧图片</label>
+        {usingFrame && !linkedFrame && <div className="ui-field widget-s13__banner">
+          <label className="widget-s13__banner-label" htmlFor={id + '-choose-frame'}>首帧图片</label>
           <div className="ui-file-upload">
             <input ref={frameInput} id={id + '-frame'} type="file" accept="image/png,image/jpeg" hidden
               disabled={frozen || uploading}
@@ -162,7 +225,7 @@ export function VideoWidgetNode({
               {uploading ? '正在上传首帧…' : brokenFrame ? '首帧不可用' : draft.firstFrame ? '已添加首帧' : '未选择图片'}
             </span>
           </div>
-          <div className="ui-hint" id={id + '-frame-help'}>PNG 或 JPEG，最大 16 MiB</div>
+          <div className="widget-s13__hint" id={id + '-frame-help'}>PNG 或 JPEG，最大 16 MiB</div>
           {draft.firstFrame && <div className="workflow-video-node__frame">
             {!brokenFrame && <img src={API + '/assets/' + encodeURIComponent(draft.firstFrame)}
               alt="首帧预览" onError={() => setUnreadableFrame(draft.firstFrame)} />}
@@ -175,17 +238,19 @@ export function VideoWidgetNode({
           </div>}
         </div>}
 
-        <div className="widget-composer-well">
-          <label className="widget-composer-well__label" htmlFor={id + '-prompt'}>
-            <Film size={11} aria-hidden="true" /> SCENE & AUDIO
-          </label>
-          <textarea className="ui-textarea widget-prompt" id={id + '-prompt'} placeholder="描述镜头、动作和声音…"
+        {/* S13 Frosted Glass Prompt Card */}
+        <div className="widget-s13__glass-card widget-s13__prompt-card">
+          <div className="widget-s13__card-head">
+            <span className="widget-s13__pulse-badge" aria-hidden="true"><Film size={12} /></span>
+            <label className="widget-s13__card-title" htmlFor={id + '-prompt'}>镜头与声景 · SCENE & AUDIO</label>
+          </div>
+          <textarea className="ui-textarea widget-prompt widget-s13__textarea" id={id + '-prompt'} placeholder="描述镜头、动作和声音…"
             value={draft.prompt} disabled={frozen} required={!confirming}
             onChange={(event) => onDraft({ prompt: event.target.value })} />
         </div>
 
-        <div className="widget-grid-3">
-          {sizeFields.map(([key, tag, min, max, step]) => <div className="widget-metric-input" key={key}>
+        <div className="widget-grid-3 widget-s13__grid">
+          {sizeFields.map(([key, tag, min, max, step]) => <div className="widget-s13__metric" key={key}>
             <label htmlFor={id + '-' + key}><span>{tag}</span></label>
             <input className="ui-input ui-input--sm" id={id + '-' + key} type="number" min={min} max={max} step={step}
               disabled={frozen} required={!confirming} value={draft[key]}
@@ -193,8 +258,8 @@ export function VideoWidgetNode({
           </div>)}
         </div>
 
-        <div className="field-grid">
-          {samplerFields.map(([key, label, min, max, step]) => <div className="widget-metric-input" key={key}>
+        <div className="field-grid widget-s13__grid">
+          {samplerFields.map(([key, label, min, max, step]) => <div className="widget-s13__metric" key={key}>
             <label htmlFor={id + '-' + key}>
               <span>{label}</span>
               {wiredSampler && <span className="widget-wired-dot" title="由采样器节点控制" />}
@@ -206,7 +271,7 @@ export function VideoWidgetNode({
           </div>)}
         </div>
 
-        <button className="ui-btn ui-btn--primary ui-btn--sm ui-btn--block widget-cta-btn widget-cta-btn--video" type="submit" formNoValidate={confirming} disabled={!canSubmit}>
+        <button className="ui-btn ui-btn--primary ui-btn--sm ui-btn--block widget-s13__cta" type="submit" formNoValidate={confirming} disabled={!canSubmit}>
           {working ? <span className="ui-spinner" aria-hidden="true" /> : <Sparkles size={15} />}
           {submitting ? '提交中' : confirming ? '确认上次提交' : working ? '生成中' : '生成视频'}
         </button>

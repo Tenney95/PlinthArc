@@ -57,8 +57,8 @@
 .workflow-node:focus-visible::after {
   position: absolute;
   z-index: 2;
-  inset: 0;
-  border: 2px solid var(--brand);
+  inset: 1px;
+  border: 1.5px solid var(--widget-accent, var(--brand));
   border-radius: inherit;
   pointer-events: none;
   content: '';
@@ -102,12 +102,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workflow-port[data-direction='input'] .workflow-port__label { left: 20px; }
-.workflow-port[data-direction='output'] .workflow-port__label { right: 20px; }
+.workflow-port[data-direction='input'] .workflow-port__label {
+  right: calc(100% + 6px);
+  left: auto;
+}
+.workflow-port[data-direction='output'] .workflow-port__label {
+  left: calc(100% + 6px);
+  right: auto;
+}
 .workflow-port:is(:hover, :focus-visible, .is-compatible) .workflow-port__label,
 .workflow-node[data-port-list] .workflow-port__label { display: block; }
 .workflow-node[data-port-list] .workflow-node-content > :nth-child(2) {
-  margin-block-start: calc(12px + var(--workflow-port-rows) * 24px);
+  margin-block-start: 0;
 }
 
 .workflow-port::before {
@@ -230,6 +236,36 @@
   .workflow-edge__preview {
     animation: none;
   }
+}
+
+.workflow-canvas__port-labels {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.workflow-canvas__port-labels-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.workflow-port__label--external {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.workflow-port__label--external[data-direction='input'] {
+  transform: translate(-100%, -50%);
+}
+
+.workflow-port__label--external[data-direction='output'] {
+  transform: translate(0, -50%);
 }
 
 .workflow-canvas__empty {

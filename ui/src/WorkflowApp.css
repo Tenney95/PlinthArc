@@ -60,8 +60,6 @@
   gap: var(--ui-pad-sm);
 }
 .workflow-node__form .field-grid { gap: var(--ui-pad-sm); }
-/* Leave room for the 24px connection target beside the first field. */
-.workflow-image-node .workflow-node__form { margin-inline-start: calc(24px - var(--ui-pad-sm)); }
 .workflow-model-node__body { margin-inline-end: calc(24px - var(--ui-pad-sm)); }
 .workflow-node__result.ui-btn {
   margin: 0 var(--ui-pad-sm) var(--ui-pad-sm);

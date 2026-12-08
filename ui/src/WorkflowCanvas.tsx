@@ -247,6 +247,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [panning, setPanning] = useState(false)
   const [frozenMap, setFrozenMap] = useState<MapFrame | null>(null)
   const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({})
+  const [hoveredPortKey, setHoveredPortKey] = useState<string | null>(null)
   const measureNodes = useRef(new Map<string, HTMLDivElement>())
   const measureObserver = useRef<ResizeObserver | null>(null)
   const minimapDrag = useRef<{ pointerId: number; frame: MapFrame; offset: Point; moved: boolean } | null>(null)
@@ -842,9 +843,10 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                     aria-label={`${port.port.label ?? port.port.id}${port.direction === 'input' ? '输入' : '输出'}`}
                     aria-pressed={origin?.direction === port.direction && sameEndpoint(origin.endpoint, port.endpoint)}
                     title={`${port.port.label ?? port.port.id} · ${port.direction === 'input' ? '输入' : '输出'}`}
-                    onPointerDown={(event) => startPort(event, port)} onClick={(event) => pressPort(port, event.detail)}>
-                    <span className="workflow-port__label" aria-hidden="true">{port.port.label ?? port.port.id}</span>
-                  </button>
+                    onPointerDown={(event) => startPort(event, port)}
+                    onPointerEnter={() => setHoveredPortKey(`${port.endpoint.nodeId}:${port.direction}:${port.port.id}`)}
+                    onPointerLeave={() => setHoveredPortKey(null)}
+                    onClick={(event) => pressPort(port, event.detail)} />
                 ))}
               </div>
             </CanvasNode>
@@ -919,6 +921,38 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               d={origin.direction === 'output' ? cable(origin.point, wire.point) : cable(wire.point, origin.point)} />
           </g>}
         </svg>
+
+        <div className="workflow-canvas__port-labels" aria-hidden="true">
+          <div className="workflow-canvas__port-labels-world" style={{
+            transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
+          }}>
+            {ports.map((port) => {
+              const host = displayedNodes.find((n) => n.id === port.endpoint.nodeId)
+              if (!host) return null
+              const portKey = `${port.endpoint.nodeId}:${port.direction}:${port.port.id}`
+              const isMulti = Math.max(host.inputs?.length ?? 0, host.outputs?.length ?? 0) > 1
+              const isCompat = Boolean(origin && compatible(origin, port))
+              const isHover = hoveredPortKey === portKey
+              if (!isMulti && !isCompat && !isHover) return null
+              const accent = portAccent(port.port.type, host.kind)
+              const x = port.direction === 'input' ? port.point.x - 15 : port.point.x + 15
+              return (
+                <span
+                  key={portKey}
+                  className={`workflow-port__label workflow-port__label--external${isCompat ? ' is-compatible' : ''}`}
+                  data-direction={port.direction}
+                  style={{
+                    left: x,
+                    top: port.point.y,
+                    '--port-accent': accent,
+                  } as CSSProperties}
+                >
+                  {port.port.label ?? port.port.id}
+                </span>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
       {library && <WorkflowLibrary actions={{ ...library, onAddPreset: (point) => {

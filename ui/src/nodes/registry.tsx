@@ -174,6 +174,7 @@ export const nodeRegistry: NodeRegistryMap = {
         wiredSampler={resolved.sampler}
         models={ctx.h3Models}
         model={model}
+        run={run}
         issue={issue}
         status={run && <Status value={run.status} />}
         result={run?.status === 'succeeded'}
