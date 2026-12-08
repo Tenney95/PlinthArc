@@ -13,6 +13,7 @@ export type Draft = {
   seed: string
   offload_to_cpu: boolean
   weight_storage?: 'disk'
+  refImages?: string[]
 }
 export type VideoOperation =
   | 'video.text_to_video@1'
@@ -113,7 +114,7 @@ function videoInputsFor(operation: VideoOperation): WorkflowPort[] {
 }
 function generationInputs(family: ComponentFamily): WorkflowPort[] {
   return [
-    family === 'h3' ? firstFramePort : modelPort,
+    ...(family === 'h3' ? [firstFramePort] : [modelPort, refImagePort]),
     ...roles[family].map((role) => stagePort(family, role)), stagePort(family, 'sampler'),
   ]
 }
@@ -131,6 +132,9 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 export function asDraft(value?: unknown): Draft {
   const saved = record(value)
+  const refImages = Array.isArray(saved?.refImages)
+    ? (saved.refImages as unknown[]).filter((v): v is string => typeof v === 'string' && v.length > 0).slice(0, 9)
+    : []
   return {
     prompt: typeof saved?.prompt === 'string' ? saved.prompt : defaultDraft.prompt,
     width: typeof saved?.width === 'string' ? saved.width : defaultDraft.width,
@@ -139,6 +143,7 @@ export function asDraft(value?: unknown): Draft {
     seed: typeof saved?.seed === 'string' ? saved.seed : defaultDraft.seed,
     offload_to_cpu: saved?.offload_to_cpu === true,
     ...(saved?.weight_storage === 'disk' && { weight_storage: 'disk' as const, offload_to_cpu: false }),
+    ...(refImages.length > 0 && { refImages }),
   }
 }
 
@@ -319,14 +324,16 @@ export function wiringFor(graph: Workflow, targetId: string) {
   const components: Partial<Record<ComponentRole, string>> = {}
   let sampler: SamplerNode | undefined
   let firstFrame: ImageNode | undefined
+  let refImage: WorkflowNode | undefined
   for (const edge of graph.edges) {
     if (edge.target.nodeId !== targetId) continue
     const source = graph.nodes.find((node) => node.id === edge.source.nodeId)
     if (source?.kind === 'component') components[source.role] = source.digest
     if (source?.kind === 'sampler') sampler = source
     if (source?.kind === 'image' && edge.target.portId === 'first_frame') firstFrame = source
+    if (source && edge.target.portId === 'ref_image') refImage = source
   }
-  return { components, sampler, firstFrame }
+  return { components, sampler, firstFrame, refImage }
 }
 export function wiringError(graph: Workflow, node: ImageNode | VideoNode): string | null {
   if (node.wiringMode !== 'explicit') return null

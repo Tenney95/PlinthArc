@@ -9,7 +9,7 @@ export type DirectoryAction = 'choose' | 'open'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type Generation = { prompt: string; width: number; height: number; steps: number; seed: number; offload_to_cpu: boolean }
 export type Wiring = { components: Record<string, string>; sampler: string; weight_storage?: 'disk'; vram_budget_gib?: 2 }
-export type ImageRequest = Generation & { plugin_id?: string; wiring?: Wiring }
+export type ImageRequest = Generation & { plugin_id?: string; wiring?: Wiring; ref_images?: string[] }
 export type Run = {
   id: string
   status: 'running' | 'succeeded' | 'failed' | 'interrupted'

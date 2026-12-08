@@ -13,6 +13,7 @@ use std::{
 };
 
 const MAX_PNG_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_REF_IMAGES: usize = 9;
 const CFG: u32 = 1;
 const FLOW_SHIFT: u32 = 3;
 const SAMPLER: &str = "euler";
@@ -34,11 +35,20 @@ pub(crate) struct ImageInput {
     pub generation: Generation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wiring: Option<model::Wiring>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ref_images: Vec<String>,
 }
 
 impl ImageInput {
     pub(crate) fn validate(&self, offload_to_cpu: bool) -> Result<()> {
         self.generation.validate()?;
+        ensure!(
+            self.ref_images.len() <= MAX_REF_IMAGES,
+            "at most {MAX_REF_IMAGES} reference images are supported"
+        );
+        for id in &self.ref_images {
+            ensure!(!id.trim().is_empty(), "reference image id must be nonempty");
+        }
         ensure!(
             self.wiring
                 .as_ref()
@@ -131,7 +141,9 @@ pub fn generate(
         ImageInput {
             generation: request,
             wiring: None,
+            ref_images: Vec::new(),
         },
+        &[],
     )
 }
 
@@ -142,6 +154,7 @@ pub(crate) fn generate_from_manifest(
     offload_to_cpu: bool,
     output: &Path,
     input: ImageInput,
+    ref_image_paths: &[PathBuf],
 ) -> Result<Report> {
     generate_with_model(
         Instant::now(),
@@ -151,6 +164,7 @@ pub(crate) fn generate_from_manifest(
         offload_to_cpu,
         output,
         input,
+        ref_image_paths,
     )
 }
 
@@ -161,6 +175,8 @@ pub(crate) fn generate_with_plugin(
     offload_to_cpu: bool,
     output: &Path,
     request: Generation,
+    ref_images: Vec<String>,
+    ref_image_paths: &[PathBuf],
 ) -> Result<Report> {
     let started = Instant::now();
     let model = model::verify_manifest_in(&plugin.directory, plugin.manifest_filename())?;
@@ -178,7 +194,9 @@ pub(crate) fn generate_with_plugin(
         ImageInput {
             generation: request,
             wiring: None,
+            ref_images,
         },
+        ref_image_paths,
     )
 }
 
@@ -190,12 +208,18 @@ fn generate_with_model(
     offload_to_cpu: bool,
     output: &Path,
     input: ImageInput,
+    ref_image_paths: &[PathBuf],
 ) -> Result<Report> {
     input.validate(offload_to_cpu)?;
     let ImageInput {
         generation: request,
         wiring,
+        ref_images,
     } = input;
+    ensure!(
+        ref_images.len() == ref_image_paths.len(),
+        "resolved reference images do not match request"
+    );
     ensure!(
         output
             .extension()
@@ -232,6 +256,24 @@ fn generate_with_model(
     }
     let sampler = wiring.as_ref().map_or(SAMPLER, |w| w.sampler.as_str());
     fs::write(staging.path().join("prompt.txt"), &request.prompt)?;
+    let mut staged_refs = Vec::with_capacity(ref_image_paths.len());
+    for (idx, (path, expected_digest)) in ref_image_paths.iter().zip(ref_images.iter()).enumerate()
+    {
+        let ext = path
+            .extension()
+            .and_then(|v| v.to_str())
+            .filter(|v| matches!(*v, "png" | "jpg"))
+            .context("reference image must be a PNG or JPEG file")?;
+        let filename = format!("ref_img_{idx}.{ext}");
+        let staged = staging.path().join(&filename);
+        fs::copy(path, &staged).context("cannot stage reference image")?;
+        let (_, digest) = model::hash_file(&staged).context("cannot hash reference image")?;
+        ensure!(
+            digest == *expected_digest,
+            "staged reference image does not match asset digest"
+        );
+        staged_refs.push(filename);
+    }
     model.check_components_unchanged()?;
     let preflight_ms = started.elapsed().as_millis();
 
@@ -277,6 +319,9 @@ fn generate_with_model(
         .arg("--seed")
         .arg(request.seed.to_string())
         .arg("--disable-image-metadata");
+    for ref_img in &staged_refs {
+        command.args(["-r", ref_img]);
+    }
     let memory = wiring
         .as_ref()
         .and_then(|w| w.weight_storage.as_deref())

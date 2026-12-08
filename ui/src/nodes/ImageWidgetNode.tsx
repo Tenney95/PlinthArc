@@ -1,5 +1,6 @@
-import type { FormEvent } from 'react'
-import { ArrowRight, Cpu, Dice5, Maximize2, Sliders, Sparkles } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
+import { ArrowRight, Cpu, Dice5, Image as ImageIcon, Link2, Maximize2, Sliders, Sparkles, X } from 'lucide-react'
+import { API, errorText, request } from '../api'
 import { Notice, Status } from '../components/Feedback'
 import { WorkspaceSelect } from '../WorkspaceSelect'
 import { runImage, type Run } from '../types'
@@ -34,10 +35,11 @@ function aspectSummary(widthRaw: string, heightRaw: string) {
 }
 
 export function ImageWidgetNode({
-  node, run, canSubmit, confirming, submitting, issue, onDraft, onSubmit, onResult, wiredSampler,
+  node, run, canSubmit, confirming, submitting, issue, onDraft, onSubmit, onResult, wiredSampler, linkedRefLabel,
 }: {
   node: ImageNode
   wiredSampler?: { steps: string; seed: string; method?: string }
+  linkedRefLabel?: string
   run?: Run
   canSubmit: boolean
   confirming: boolean
@@ -48,13 +50,41 @@ export function ImageWidgetNode({
   onResult(run: Run): void
 }) {
   const { draft } = node
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const uploadLock = useRef(false)
+  const refImgInput = useRef<HTMLInputElement>(null)
+  const refImages = draft.refImages ?? []
   const working = submitting || run?.status === 'running'
+  const frozen = confirming || submitting
   const aspect = aspectSummary(draft.width, draft.height)
   const effectiveSteps = Math.max(1, Number.parseInt(wiredSampler ? wiredSampler.steps : draft.steps, 10) || 8)
   const effectiveMethod = (wiredSampler?.method ?? 'euler').toUpperCase()
   const progress = useGenerationProgress(run, working, Math.max(8, effectiveSteps * 1.4))
   const ringOffset = RING_C * (1 - progress.ratio)
   const residencyLabel = draft.weight_storage === 'disk' ? '磁盘流式' : draft.offload_to_cpu ? 'CPU 驻留' : '引擎默认'
+
+  async function uploadRefImage(file: File) {
+    if (uploadLock.current) return
+    setUploadError('')
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 16 * 1024 * 1024) {
+      setUploadError('参考图需为不超过 16 MiB 的 PNG 或 JPEG 图片。')
+      return
+    }
+    uploadLock.current = true
+    setUploading(true)
+    try {
+      const { asset_id } = await request<{ asset_id: string }>('/assets', {
+        method: 'POST', headers: { 'Content-Type': file.type }, body: file,
+      })
+      onDraft({ ...draft, refImages: [...refImages, asset_id].slice(0, 9) })
+    } catch (error) {
+      setUploadError(errorText(error))
+    } finally {
+      uploadLock.current = false
+      setUploading(false)
+    }
+  }
 
   return <article className="workflow-node-content workflow-image-node widget-card widget-s13 widget-s13--image" data-working={working || undefined}>
     <div className="widget-s13__aurora" aria-hidden="true" />
@@ -141,6 +171,38 @@ export function ImageWidgetNode({
           <textarea className="ui-textarea widget-prompt widget-s13__textarea" id={`${node.id}-prompt`} placeholder="描述你想生成的画面…"
             aria-label="提示词" value={draft.prompt} required={!confirming}
             onChange={(event) => onDraft({ ...draft, prompt: event.target.value })} />
+        </div>
+
+        {/* S13 Reference Images (optional, up to 9) */}
+        <div className="ui-field widget-s13__banner widget-h3-refs">
+          <div className="widget-h3-ref-row">
+            <span className="widget-s13__banner-label">
+              {linkedRefLabel ? <><Link2 size={11} aria-hidden="true" /> 参考图 · 已连线</> : '参考图（可选）'}
+            </span>
+            <input ref={refImgInput} type="file" accept="image/png,image/jpeg" hidden
+              disabled={frozen || uploading || refImages.length >= 9}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void uploadRefImage(file)
+              }} />
+            <button type="button" className="widget-h3-ref-btn" style={{ marginLeft: 'auto' }}
+              disabled={frozen || uploading || refImages.length >= 9}
+              onClick={() => refImgInput.current?.click()}>
+              <ImageIcon size={12} aria-hidden="true" /> {uploading ? '上传中…' : `添加参考图 (${refImages.length}/9)`}
+            </button>
+          </div>
+          {linkedRefLabel && <span className="widget-s13__hint">{linkedRefLabel}</span>}
+          {refImages.length > 0 && <div className="widget-h3-ref-thumbs">
+            {refImages.map((assetId, idx) => (
+              <div className="widget-h3-ref-thumb" key={`${assetId}-${idx}`}>
+                <img src={API + '/assets/' + encodeURIComponent(assetId)} alt={`参考图 ${idx + 1}`} />
+                <button type="button" className="widget-h3-ref-del" aria-label={`移除参考图 ${idx + 1}`} disabled={frozen}
+                  onClick={() => onDraft({ ...draft, refImages: refImages.filter((_, i) => i !== idx) })}><X size={10} /></button>
+              </div>
+            ))}
+          </div>}
+          {uploadError && <Notice tone="danger">{uploadError}</Notice>}
         </div>
 
         {/* S13 Frosted Parameter Grid */}

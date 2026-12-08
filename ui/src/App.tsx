@@ -146,6 +146,7 @@ export default function App() {
     return {
       prompt: draft.prompt, width: Number(draft.width), height: Number(draft.height), steps, seed,
       offload_to_cpu: draft.offload_to_cpu,
+      ...(draft.refImages?.length ? { ref_images: draft.refImages } : {}),
       ...(wiring && { wiring: { ...wiring, ...(draft.weight_storage && { weight_storage: draft.weight_storage }) } }),
       ...(chosen && chosen !== modelId && !wiring ? { plugin_id: chosen.slice('plugin:'.length) } : {}),
     }

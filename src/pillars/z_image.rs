@@ -1,6 +1,6 @@
 use super::{
-    CatalogEntry, MaterializedRun, Pillar, PillarContext, PillarError, PreparedPlan, has_manifest,
-    validated_directory,
+    CatalogEntry, MaterializedRun, Pillar, PillarContext, PillarError, PillarErrorKind,
+    PreparedPlan, find_input_asset, has_manifest, validated_directory,
 };
 use crate::{
     model,
@@ -35,6 +35,7 @@ struct ZImagePlan {
     backend: String,
     output_dir: PathBuf,
     request: ImageRunRequest,
+    ref_image_paths: Vec<PathBuf>,
 }
 
 impl PreparedPlan for ZImagePlan {
@@ -45,6 +46,7 @@ impl PreparedPlan for ZImagePlan {
         let engine = self.engine;
         let backend = self.backend;
         let request = self.request;
+        let ref_image_paths = self.ref_image_paths;
         Ok(MaterializedRun {
             output_path: output,
             execute: Box::new(move || {
@@ -56,6 +58,7 @@ impl PreparedPlan for ZImagePlan {
                         request.offload_to_cpu,
                         &output_for_worker,
                         request.input,
+                        &ref_image_paths,
                     )?,
                     RunModel::Plugin(plugin) => sd_cli::generate_with_plugin(
                         &plugin,
@@ -64,6 +67,8 @@ impl PreparedPlan for ZImagePlan {
                         request.offload_to_cpu,
                         &output_for_worker,
                         request.input.generation,
+                        request.input.ref_images,
+                        &ref_image_paths,
                     )?,
                 };
                 serde_json::to_string(&report).context("could not serialize the run report")
@@ -194,12 +199,23 @@ impl Pillar for ZImagePillar {
                 RunModel::Legacy(manifest)
             }
         };
+        let mut ref_image_paths = Vec::with_capacity(request.input.ref_images.len());
+        for id in &request.input.ref_images {
+            let (path, media_type) = find_input_asset(ctx.data_dir, id).ok_or_else(|| {
+                PillarError::new(PillarErrorKind::NotFound, "Reference image asset is unavailable")
+            })?;
+            if media_type != "image/png" && media_type != "image/jpeg" {
+                return Err(PillarError::bad("Reference image must be PNG or JPEG"));
+            }
+            ref_image_paths.push(path);
+        }
         Ok(Box::new(ZImagePlan {
             model,
             engine,
             backend: ctx.settings.backend.clone(),
             output_dir: PathBuf::from(output_dir),
             request,
+            ref_image_paths,
         }))
     }
 }

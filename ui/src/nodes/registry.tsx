@@ -138,9 +138,13 @@ export const nodeRegistry: NodeRegistryMap = {
               ? '所选插件不可用，请在模型节点重新选择。'
               : ctx.settings && (!ctx.generationReady || (model.model === modelId && !ctx.modelReady))
                 ? '请检查模型、引擎和产物目录设置。' : ''
+      const linkedRefLabel = resolved.refImage?.kind === 'image'
+        ? `来自图像生成 · ${resolved.refImage.draft.prompt || '待填写提示词'}`
+        : resolved.refImage?.kind === 'preview-image' ? '来自图片预览节点' : undefined
       return <ImageWidgetNode
         node={node}
         wiredSampler={resolved.sampler}
+        linkedRefLabel={linkedRefLabel}
         run={run}
         canSubmit={ctx.allowed(node)}
         issue={issue}
