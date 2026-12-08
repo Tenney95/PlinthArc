@@ -12,7 +12,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PillarErrorKind {
@@ -198,7 +198,14 @@ pub(crate) fn find_input_asset(data_dir: &Path, id: &str) -> Option<(PathBuf, &'
         return None;
     }
     let folder = data_dir.join("assets").join("input");
-    [("png", "image/png"), ("jpg", "image/jpeg")]
+    [
+        ("png", "image/png"),
+        ("jpg", "image/jpeg"),
+        ("wav", "audio/wav"),
+        ("mp4", "video/mp4"),
+        ("webm", "video/webm"),
+        ("avi", "video/x-msvideo"),
+    ]
         .into_iter()
         .find_map(|(extension, media_type)| {
             let path = folder.join(format!("{id}.{extension}"));

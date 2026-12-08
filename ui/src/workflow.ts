@@ -14,7 +14,11 @@ export type Draft = {
   offload_to_cpu: boolean
   weight_storage?: 'disk'
 }
-export type VideoOperation = 'video.text_to_video@1' | 'video.image_to_video@1'
+export type VideoOperation =
+  | 'video.text_to_video@1'
+  | 'video.image_to_video@1'
+  | 'video.first_last_frame@1'
+  | 'video.ref_to_video@1'
 export type H3Model = {
   model_digest: string
   model_id: string
@@ -26,7 +30,13 @@ export type H3Request = {
   model_digest: string
   profile_id: string
   operation: VideoOperation
-  inputs: { first_frame?: string }
+  inputs: {
+    first_frame?: string
+    last_frame?: string
+    ref_images?: string[]
+    ref_audios?: string[]
+    ref_videos?: string[]
+  }
   params: {
     prompt: string; width: number; height: number; frames: number
     fps: { numerator: number; denominator: number }; seed: number; steps: number
@@ -42,6 +52,10 @@ export type VideoDraft = {
   seed: string
   operation: VideoOperation
   firstFrame: string
+  lastFrame?: string
+  refImages?: string[]
+  refAudios?: string[]
+  refVideos?: string[]
   modelDigest: string
   profileId: string
 }
@@ -83,8 +97,19 @@ const imageOut = { id: 'image', type: 'media:image', label: '图像' }
 const videoOut = { id: 'video', type: 'media:video', label: '视频' }
 const audioIn = { id: 'video', type: 'media:video', label: '音视频' }
 const firstFramePort = { ...imageOut, id: 'first_frame', label: '首帧' }
+const lastFramePort = { ...imageOut, id: 'last_frame', label: '尾帧' }
+const refImagePort = { ...imageOut, id: 'ref_image', label: '参考图' }
+const refVideoPort = { ...videoOut, id: 'ref_video', label: '参考视频' }
 function stagePort(family: ComponentFamily, role: ComponentRole | 'sampler'): WorkflowPort {
   return { id: role, type: `${family}:${role}`, label: role === 'sampler' ? '采样器' : roleLabels[role] }
+}
+function videoInputsFor(operation: VideoOperation): WorkflowPort[] {
+  const mediaPorts = operation === 'video.first_last_frame@1'
+    ? [firstFramePort, lastFramePort]
+    : operation === 'video.ref_to_video@1'
+      ? [refImagePort, refVideoPort]
+      : [firstFramePort]
+  return [...mediaPorts, ...roles.h3.map((role) => stagePort('h3', role)), stagePort('h3', 'sampler')]
 }
 function generationInputs(family: ComponentFamily): WorkflowPort[] {
   return [
@@ -120,6 +145,16 @@ export function asDraft(value?: unknown): Draft {
 export function asVideoDraft(value?: unknown): VideoDraft {
   const saved = record(value)
   const field = (name: string, fallback: string) => typeof saved?.[name] === 'string' ? saved[name] : fallback
+  const strList = (name: string, max: number) => Array.isArray(saved?.[name])
+    ? (saved[name] as unknown[]).filter((v): v is string => typeof v === 'string' && v.length > 0).slice(0, max)
+    : []
+  const op = saved?.operation
+  const operation: VideoOperation = op === 'video.image_to_video@1' || op === 'video.first_last_frame@1' || op === 'video.ref_to_video@1'
+    ? op : 'video.text_to_video@1'
+  const lastFrame = field('lastFrame', '')
+  const refImages = strList('refImages', 9)
+  const refAudios = strList('refAudios', 3)
+  const refVideos = strList('refVideos', 3)
   return {
     prompt: field('prompt', ''),
     ...(saved?.vramBudgetGib === 2 && { vramBudgetGib: 2 as const }),
@@ -128,8 +163,12 @@ export function asVideoDraft(value?: unknown): VideoDraft {
     frames: field('frames', '22'),
     steps: field('steps', '1'),
     seed: field('seed', '42'),
-    operation: saved?.operation === 'video.image_to_video@1' ? saved.operation : 'video.text_to_video@1',
+    operation,
     firstFrame: field('firstFrame', ''),
+    ...(lastFrame && { lastFrame }),
+    ...(refImages.length > 0 && { refImages }),
+    ...(refAudios.length > 0 && { refAudios }),
+    ...(refVideos.length > 0 && { refVideos }),
     modelDigest: field('modelDigest', ''),
     profileId: field('profileId', ''),
   }
@@ -137,7 +176,10 @@ export function asVideoDraft(value?: unknown): VideoDraft {
 
 export function makeNode(kind: WorkflowKind, id: string, position: Position, draft?: Draft | VideoDraft): WorkflowNode {
   if (kind === 'model') return { id, ...position, kind, model: modelId, width: 274, height: 174, outputs: [modelPort] }
-  if (kind === 'video') return { id, ...position, kind, draft: asVideoDraft(draft), width: 356, height: 610, inputs: generationInputs('h3'), outputs: [videoOut] }
+  if (kind === 'video') {
+    const videoDraft = asVideoDraft(draft)
+    return { id, ...position, kind, draft: videoDraft, width: 356, height: 610, inputs: videoInputsFor(videoDraft.operation), outputs: [videoOut] }
+  }
   if (kind === 'preview-image') return { id, ...position, kind, width: 296, height: 278, inputs: [imageOut], outputs: [imageOut] }
   if (kind === 'preview-video') return { id, ...position, kind, width: 356, height: 424, inputs: [videoOut] }
   if (kind === 'preview-audio') return { id, ...position, kind, width: 298, height: 430, inputs: [audioIn] }
@@ -214,7 +256,7 @@ export function connect(graph: Workflow, from: WorkflowEndpoint, to: WorkflowEnd
   const target = memberEndpoint(graph, to, 'inputs')!
   if (graph.edges.some((e) => sameEndpoint(e.source, source) && sameEndpoint(e.target, target))) return graph
   const id = JSON.stringify([source.nodeId, source.portId, target.nodeId, target.portId])
-  const explicit = target.portId !== 'first_frame' && target.portId !== 'model'
+  const explicit = !['first_frame', 'last_frame', 'ref_image', 'ref_video', 'model'].includes(target.portId)
   const removePackage = explicit && graph.nodes.some((node) => node.kind === 'image'
     && node.id === target.nodeId && node.wiringMode !== 'explicit')
   return {
@@ -222,7 +264,7 @@ export function connect(graph: Workflow, from: WorkflowEndpoint, to: WorkflowEnd
     nodes: graph.nodes.map((node) => {
       if (node.id !== target.nodeId) return node
       if (explicit && (node.kind === 'image' || node.kind === 'video')) return withComponentInputs(node)
-      if (target.portId === 'first_frame' && node.kind === 'video') {
+      if (target.portId === 'first_frame' && node.kind === 'video' && node.draft.operation === 'video.text_to_video@1') {
         return { ...node, draft: { ...node.draft, operation: 'video.image_to_video@1' } }
       }
       return node
@@ -251,12 +293,22 @@ export function updateImage(graph: Workflow, id: string, change: Partial<Pick<Im
 }
 
 export function updateVideo(graph: Workflow, id: string, change: { draft?: Partial<VideoDraft>; runId?: string }): Workflow {
-  return {
-    ...graph,
-    nodes: graph.nodes.map((node) => node.kind === 'video' && node.id === id
-      ? { ...node, ...change, draft: { ...node.draft, ...change.draft } }
-      : node),
-  }
+  let validPortIds: Set<string> | null = null
+  const nodes = graph.nodes.map((node) => {
+    if (node.kind !== 'video' || node.id !== id) return node
+    const draft = { ...node.draft, ...change.draft }
+    const inputs = change.draft?.operation && change.draft.operation !== node.draft.operation
+      ? videoInputsFor(draft.operation)
+      : node.inputs
+    if (inputs !== node.inputs) {
+      validPortIds = new Set(inputs?.map((port) => port.id) ?? [])
+    }
+    return { ...node, ...change, draft, inputs }
+  })
+  const edges = validPortIds
+    ? graph.edges.filter((edge) => edge.target.nodeId !== id || validPortIds!.has(edge.target.portId))
+    : graph.edges
+  return { ...graph, nodes, edges }
 }
 
 export function sourceNode(graph: Workflow, targetId: string, portId: string): WorkflowNode | undefined {

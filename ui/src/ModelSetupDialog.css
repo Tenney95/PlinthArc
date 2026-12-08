@@ -9,11 +9,14 @@
 .model-setup__body {
   flex: 1;
   min-height: 0;
-  gap: var(--ui-pad-sm);
+  gap: 12px;
+  overflow-y: auto;
 }
 
 .model-setup__section {
+  flex: 0 0 auto;
   gap: var(--ui-pad-sm);
+  overflow: visible;
 }
 
 .model-setup__step-badge {
@@ -45,8 +48,18 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 13px;
+  overflow: visible;
   cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.model-setup__mirror-card > p,
+.model-setup__mirror-card > span {
+  word-break: break-word;
+  line-height: 1.45;
 }
 
 .model-setup__mirror-card input {
@@ -77,10 +90,14 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 13px;
+  overflow: visible;
   text-align: left;
   font-family: inherit;
   color: inherit;
+  transition: border-color 160ms ease, background 160ms ease;
 }
 
 .model-setup__pack-card.is-selected {
@@ -137,13 +154,29 @@
 .model-setup__table-wrap {
   border: 1px solid var(--theme-border);
   border-radius: var(--ui-radius);
+  overflow-x: auto;
 }
 
 .model-setup__table {
   width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
 }
 
+.model-setup__table th:nth-child(1),
+.model-setup__table td:nth-child(1) { width: 24%; }
+.model-setup__table th:nth-child(2),
+.model-setup__table td:nth-child(2) { width: 34%; }
+.model-setup__table th:nth-child(3),
+.model-setup__table td:nth-child(3) { width: 12%; }
+.model-setup__table th:nth-child(4),
+.model-setup__table td:nth-child(4) { width: 12%; }
+.model-setup__table th:nth-child(5),
+.model-setup__table td:nth-child(5) { width: 18%; }
+
+.model-setup__table th,
 .model-setup__table td {
+  padding-inline: 10px;
   vertical-align: middle;
 }
 
@@ -153,15 +186,17 @@
 }
 
 .model-setup__path-cell {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
-  max-width: 310px;
+  width: 100%;
+  min-width: 0;
 }
 
 .model-setup__code {
-  display: inline-block;
-  max-width: 270px;
+  display: block;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -176,7 +211,12 @@
 
 .model-setup__row-actions {
   flex-wrap: nowrap;
+  justify-content: flex-end;
   gap: 4px;
+}
+
+.model-setup__row-actions .ui-btn {
+  white-space: nowrap;
 }
 
 .model-setup__footer {

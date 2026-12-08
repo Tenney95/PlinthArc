@@ -3,7 +3,7 @@ use super::{
     PreparedPlan, find_input_asset, validated_directory,
 };
 use crate::{
-    h3::{self, H3Request},
+    h3::{self, H3Request, H3ResolvedInputs},
     h3_model::{self, H3Model},
     server::default_data_dir,
 };
@@ -14,13 +14,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const OPERATIONS: [&str; 2] = [h3::T2V, h3::I2V];
+const OPERATIONS: [&str; 4] = [h3::T2V, h3::I2V, h3::FLF2V, h3::REF2VA];
 
 struct H3Plan {
     request: H3Request,
     model: H3Model,
     engine: PathBuf,
-    first_frame: Option<PathBuf>,
+    inputs: H3ResolvedInputs,
     output_dir: PathBuf,
 }
 
@@ -41,20 +41,14 @@ impl PreparedPlan for H3Plan {
         let output_for_worker = output.clone();
         let request = self.request;
         let model = self.model;
-        let first_frame = self.first_frame;
+        let inputs = self.inputs;
         let engine = self.engine;
 
         Ok(MaterializedRun {
             output_path: output,
             execute: Box::new(move || {
                 let _device_owner = device_owner;
-                let report = h3::generate(
-                    &request,
-                    &model,
-                    first_frame.as_deref(),
-                    &engine,
-                    &output_for_worker,
-                )?;
+                let report = h3::generate(&request, &model, &inputs, &engine, &output_for_worker)?;
                 serde_json::to_string(&report).context("Cannot serialize the H3 receipt")
             }),
         })
@@ -99,17 +93,50 @@ impl H3Pillar {
                 error,
             )
         })?;
+        let resolve_asset = |id: &str, label: &str| -> Result<PathBuf, PillarError> {
+            find_input_asset(ctx.data_dir, id)
+                .map(|(path, _)| path)
+                .ok_or_else(|| {
+                    PillarError::new(PillarErrorKind::NotFound, format!("{label} asset is unavailable"))
+                })
+        };
         let first_frame = request
             .inputs
             .first_frame
             .as_deref()
-            .map(|id| {
-                find_input_asset(ctx.data_dir, id).ok_or_else(|| {
-                    PillarError::new(PillarErrorKind::NotFound, "First frame asset is unavailable")
-                })
-            })
-            .transpose()?
-            .map(|(path, _)| path);
+            .map(|id| resolve_asset(id, "First frame"))
+            .transpose()?;
+        let last_frame = request
+            .inputs
+            .last_frame
+            .as_deref()
+            .map(|id| resolve_asset(id, "Last frame"))
+            .transpose()?;
+        let ref_images = request
+            .inputs
+            .ref_images
+            .iter()
+            .map(|id| resolve_asset(id, "Reference image"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ref_audios = request
+            .inputs
+            .ref_audios
+            .iter()
+            .map(|id| resolve_asset(id, "Reference audio"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ref_videos = request
+            .inputs
+            .ref_videos
+            .iter()
+            .map(|id| resolve_asset(id, "Reference video"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let inputs = H3ResolvedInputs {
+            first_frame,
+            last_frame,
+            ref_images,
+            ref_audios,
+            ref_videos,
+        };
         let engine = ctx.engine.map(Path::to_path_buf).ok_or_else(|| {
             PillarError::at(
                 PillarErrorKind::BadRequest,
@@ -170,7 +197,7 @@ impl H3Pillar {
             request,
             model,
             engine,
-            first_frame,
+            inputs,
             output_dir,
         })
     }
@@ -215,7 +242,7 @@ impl Pillar for H3Pillar {
                     .into_iter()
                     .map(|(k, v)| (k.to_owned(), v))
                     .collect(),
-                operations: vec![h3::T2V, h3::I2V],
+                operations: vec![h3::T2V, h3::I2V, h3::FLF2V, h3::REF2VA],
                 ready: model.check_available().is_ok() && h3_engine_ready(ctx),
             })
             .collect())

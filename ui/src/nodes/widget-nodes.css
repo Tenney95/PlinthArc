@@ -2002,6 +2002,98 @@
   filter: brightness(1.06);
 }
 
+/* H3 Multi-Reference (Ref2VA: 9 images / 3 audios / 3 videos) */
+.widget-h3-refs {
+  gap: 8px;
+}
+.widget-h3-ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.widget-h3-ref-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--s13-glass-border);
+  background: var(--s13-input-bg);
+  color: var(--s13-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.widget-h3-ref-btn:hover:where(:not(:disabled)) {
+  background: var(--s13-glass-strong);
+  transform: translateY(-1px);
+}
+.widget-h3-ref-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.widget-h3-ref-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.widget-h3-ref-thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--s13-glass-border);
+  background: rgba(0, 0, 0, 0.22);
+}
+.widget-h3-ref-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.widget-h3-ref-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  cursor: pointer;
+}
+.widget-h3-ref-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.widget-h3-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--s13-input-bg);
+  border: 1px solid var(--s13-glass-border);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 9.5px;
+  color: var(--s13-ink);
+}
+.widget-h3-ref-chip button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--s13-ink-soft);
+  cursor: pointer;
+}
+
 /* S13 Selected-State Motions */
 .workflow-node.is-selected .widget-s13__emblem {
   animation: widget-sel-float 3.4s ease-in-out infinite;

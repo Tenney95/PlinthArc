@@ -74,12 +74,27 @@ export default function App() {
       const input = wiringFor(graph, node.id).firstFrame
       const model = selectedH3Model(node)
       if (!model?.ready || runtime.h3ModelsError) return 'H3 模型或引擎未就绪。'
-      if (!model.operations.includes(input ? 'video.image_to_video@1' : node.draft.operation)) return '当前模型未登记此生成方式。'
+      const effectiveOp = input && node.draft.operation === 'video.text_to_video@1'
+        ? 'video.image_to_video@1' : node.draft.operation
+      if (!model.operations.includes(effectiveOp)) return '当前模型未登记此生成方式。'
       if (!runtime.settings?.output_dir) return '请设置产物目录。'
-      if (input) {
+      if (input && (effectiveOp === 'video.image_to_video@1' || effectiveOp === 'video.first_last_frame@1')) {
         const issue = nodeIssue(input)
         if (issue) return '首帧 · 图像生成：' + issue
-      } else if (node.draft.operation === 'video.image_to_video@1' && !node.draft.firstFrame) return '请连接或选择首帧图片。'
+      } else if (effectiveOp === 'video.image_to_video@1' && !node.draft.firstFrame) {
+        return '请连接或选择首帧图片。'
+      } else if (effectiveOp === 'video.first_last_frame@1' && !node.draft.firstFrame) {
+        return '请连接或选择首帧图片。'
+      }
+      if (effectiveOp === 'video.first_last_frame@1' && !node.draft.lastFrame) {
+        return '请选择尾帧图片。'
+      }
+      if (effectiveOp === 'video.ref_to_video@1') {
+        const refCount = (node.draft.refImages?.length ?? 0)
+          + (node.draft.refAudios?.length ?? 0)
+          + (node.draft.refVideos?.length ?? 0)
+        if (refCount === 0) return '请至少添加 1 项参考图片、音频或视频。'
+      }
     } else {
       const model = connectedModel(node)
       if (node.wiringMode !== 'explicit' && (!model || !isModelReady(model))) return '请连接可用的模型。'
@@ -103,10 +118,22 @@ export default function App() {
     if (node.kind === 'video') {
       const { draft } = node
       const model = selectedH3Model(node)
-      const operation = resolved.firstFrame ? 'video.image_to_video@1' : draft.operation
+      const operation = resolved.firstFrame && draft.operation === 'video.text_to_video@1'
+        ? 'video.image_to_video@1' : draft.operation
+      const inputs = operation === 'video.image_to_video@1'
+        ? { first_frame: resolved.firstFrame ? '' : draft.firstFrame }
+        : operation === 'video.first_last_frame@1'
+          ? { first_frame: resolved.firstFrame ? '' : draft.firstFrame, last_frame: draft.lastFrame || '' }
+          : operation === 'video.ref_to_video@1'
+            ? {
+                ...(draft.refImages?.length ? { ref_images: draft.refImages } : {}),
+                ...(draft.refAudios?.length ? { ref_audios: draft.refAudios } : {}),
+                ...(draft.refVideos?.length ? { ref_videos: draft.refVideos } : {}),
+              }
+            : {}
       return model ? {
         model_digest: model.model_digest, profile_id: model.profile_id, operation,
-        inputs: operation === 'video.image_to_video@1' ? { first_frame: resolved.firstFrame ? '' : draft.firstFrame } : {},
+        inputs,
         params: {
           prompt: draft.prompt, width: Number(draft.width), height: Number(draft.height), frames: Number(draft.frames),
           steps, seed, fps: { numerator: 24, denominator: 1 },
@@ -413,7 +440,23 @@ export default function App() {
         onToggleGroup: (groupId) => setGraph((current) => toggleGroup(current, groupId)),
         onUpdateImage: (nodeId, draft) => setGraph((current) => updateImage(current, nodeId, { draft })),
         onUpdateVideo: (nodeId, draft) => {
-          setGraph((current) => updateVideo(current, nodeId, { draft }))
+          setGraph((current) => {
+            const next = updateVideo(current, nodeId, { draft })
+            if (!draft.modelDigest || !draft.profileId) return next
+            const target = next.nodes.find((n): n is VideoNode => n.id === nodeId && n.kind === 'video')
+            if (target?.wiringMode !== 'explicit') return next
+            const chosen = runtime.h3Models?.find((m) => m.model_digest === draft.modelDigest && m.profile_id === draft.profileId)
+            if (!chosen?.components) return next
+            const wiredSourceIds = new Set(next.edges.filter((e) => e.target.nodeId === nodeId).map((e) => e.source.nodeId))
+            return {
+              ...next,
+              nodes: next.nodes.map((n) => {
+                if (n.kind !== 'component' || !wiredSourceIds.has(n.id)) return n
+                const digest = chosen.components?.[n.role]
+                return digest ? { ...n, digest } : n
+              }),
+            }
+          })
           setSubmitError((current) => current?.nodeId === nodeId ? null : current)
         },
         onSubmit: submit,

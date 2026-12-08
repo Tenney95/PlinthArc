@@ -14,7 +14,12 @@ use std::{
 pub const PROFILE_ID: &str = "h3-fl2va-int8-convrot-4b-cuda0-disk";
 pub const T2V: &str = "video.text_to_video@1";
 pub const I2V: &str = "video.image_to_video@1";
+pub const FLF2V: &str = "video.first_last_frame@1";
+pub const REF2VA: &str = "video.ref_to_video@1";
 pub const MAX_FIRST_FRAME_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_REF_IMAGES: usize = 9;
+pub const MAX_REF_AUDIOS: usize = 3;
+pub const MAX_REF_VIDEOS: usize = 3;
 const ENGINE_COMMIT: &str = "52491bd";
 const ENGINE_FULL_COMMIT: &str = "52491bd9f1fc15281791723bdff13baab7fd6819";
 const BACKEND: &str = "CUDA0";
@@ -41,6 +46,23 @@ pub struct H3Request {
 pub struct H3Inputs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_frame: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_frame: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ref_images: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ref_audios: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ref_videos: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct H3ResolvedInputs {
+    pub first_frame: Option<PathBuf>,
+    pub last_frame: Option<PathBuf>,
+    pub ref_images: Vec<PathBuf>,
+    pub ref_audios: Vec<PathBuf>,
+    pub ref_videos: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -84,18 +106,80 @@ impl H3Request {
             );
             wiring.validate(&crate::h3_model::component_digests())?;
         }
+        let has_refs = !self.inputs.ref_images.is_empty()
+            || !self.inputs.ref_audios.is_empty()
+            || !self.inputs.ref_videos.is_empty();
         match self.operation.as_str() {
-            T2V => ensure!(
-                self.inputs.first_frame.is_none(),
-                "inputs.first_frame is not accepted for H3 text-to-video"
-            ),
-            I2V => ensure!(
-                self.inputs
-                    .first_frame
-                    .as_deref()
-                    .is_some_and(|id| !id.trim().is_empty()),
-                "inputs.first_frame is required for H3 image-to-video"
-            ),
+            T2V => {
+                ensure!(
+                    self.inputs.first_frame.is_none()
+                        && self.inputs.last_frame.is_none()
+                        && !has_refs,
+                    "inputs are not accepted for H3 text-to-video"
+                );
+            }
+            I2V => {
+                ensure!(
+                    self.inputs
+                        .first_frame
+                        .as_deref()
+                        .is_some_and(|id| !id.trim().is_empty()),
+                    "inputs.first_frame is required for H3 image-to-video"
+                );
+                ensure!(
+                    self.inputs.last_frame.is_none() && !has_refs,
+                    "only inputs.first_frame is accepted for H3 image-to-video"
+                );
+            }
+            FLF2V => {
+                ensure!(
+                    self.inputs
+                        .first_frame
+                        .as_deref()
+                        .is_some_and(|id| !id.trim().is_empty())
+                        && self
+                            .inputs
+                            .last_frame
+                            .as_deref()
+                            .is_some_and(|id| !id.trim().is_empty()),
+                    "both inputs.first_frame and inputs.last_frame are required for H3 first-last-frame"
+                );
+                ensure!(
+                    !has_refs,
+                    "reference inputs are not accepted for H3 first-last-frame"
+                );
+            }
+            REF2VA => {
+                ensure!(
+                    self.inputs.first_frame.is_none() && self.inputs.last_frame.is_none(),
+                    "first_frame and last_frame are not accepted for H3 multi-reference"
+                );
+                ensure!(
+                    has_refs,
+                    "at least one reference image, audio, or video is required for H3 multi-reference"
+                );
+                ensure!(
+                    self.inputs.ref_images.len() <= MAX_REF_IMAGES,
+                    "at most {MAX_REF_IMAGES} reference images are supported"
+                );
+                ensure!(
+                    self.inputs.ref_audios.len() <= MAX_REF_AUDIOS,
+                    "at most {MAX_REF_AUDIOS} reference audio clips are supported"
+                );
+                ensure!(
+                    self.inputs.ref_videos.len() <= MAX_REF_VIDEOS,
+                    "at most {MAX_REF_VIDEOS} reference videos are supported"
+                );
+                for id in self
+                    .inputs
+                    .ref_images
+                    .iter()
+                    .chain(self.inputs.ref_audios.iter())
+                    .chain(self.inputs.ref_videos.iter())
+                {
+                    ensure!(!id.trim().is_empty(), "reference asset id must be nonempty");
+                }
+            }
             _ => bail!("unsupported H3 operation"),
         }
         let params = &self.params;
@@ -149,10 +233,59 @@ pub fn validate_first_frame(path: &Path) -> Result<()> {
     validate_frame(&frame, frame_format(&frame)?, &ffprobe, &ffmpeg, cwd)
 }
 
+fn stage_image_asset(
+    path: &Path,
+    expected_digest: &str,
+    prefix: &str,
+    cwd: &Path,
+    ffprobe: &Path,
+    ffmpeg: &Path,
+) -> Result<String> {
+    let format = frame_format(path)?;
+    let ext = if format.filename.ends_with(".png") {
+        "png"
+    } else {
+        "jpg"
+    };
+    let filename = format!("{prefix}.{ext}");
+    let staged = cwd.join(&filename);
+    fs::copy(path, &staged).with_context(|| format!("cannot stage {prefix}"))?;
+    let staged_format = frame_format(&staged)?;
+    let (_, digest) = model::hash_file(&staged).with_context(|| format!("cannot hash {prefix}"))?;
+    ensure!(
+        staged_format.filename == format.filename && digest == expected_digest,
+        "staged {prefix} does not match the H3 request asset digest"
+    );
+    validate_frame(&staged, staged_format, ffprobe, ffmpeg, cwd)?;
+    Ok(filename)
+}
+
+fn stage_binary_asset(
+    path: &Path,
+    expected_digest: &str,
+    prefix: &str,
+    cwd: &Path,
+) -> Result<String> {
+    let ext = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| matches!(*value, "wav" | "mp4" | "webm" | "avi"))
+        .with_context(|| format!("unsupported {prefix} file extension"))?;
+    let filename = format!("{prefix}.{ext}");
+    let staged = cwd.join(&filename);
+    fs::copy(path, &staged).with_context(|| format!("cannot stage {prefix}"))?;
+    let (_, digest) = model::hash_file(&staged).with_context(|| format!("cannot hash {prefix}"))?;
+    ensure!(
+        digest == expected_digest,
+        "staged {prefix} does not match the H3 request asset digest"
+    );
+    Ok(filename)
+}
+
 pub fn generate(
     request: &H3Request,
     model: &H3Model,
-    first_frame: Option<&Path>,
+    resolved: &H3ResolvedInputs,
     engine: &Path,
     output: &Path,
 ) -> Result<Value> {
@@ -163,8 +296,12 @@ pub fn generate(
         "the selected H3 model digest does not match the installed package"
     );
     ensure!(
-        request.inputs.first_frame.is_some() == first_frame.is_some(),
-        "the resolved first frame does not match the H3 request"
+        request.inputs.first_frame.is_some() == resolved.first_frame.is_some()
+            && request.inputs.last_frame.is_some() == resolved.last_frame.is_some()
+            && request.inputs.ref_images.len() == resolved.ref_images.len()
+            && request.inputs.ref_audios.len() == resolved.ref_audios.len()
+            && request.inputs.ref_videos.len() == resolved.ref_videos.len(),
+        "the resolved inputs do not match the H3 request"
     );
     model
         .check_available()
@@ -198,23 +335,62 @@ pub fn generate(
     let (engine_version, device) = engine_identity(&engine, cwd)?;
     check_encoders(&ffmpeg, cwd)?;
     fs::write(cwd.join("prompt.txt"), &request.params.prompt).context("cannot stage H3 prompt")?;
-    let staged_frame = first_frame
-        .map(|path| -> Result<&'static str> {
-            let filename = frame_format(path)?.filename;
-            let staged = cwd.join(filename);
-            fs::copy(path, &staged).context("cannot stage first_frame")?;
-            let format = frame_format(&staged)?;
-            let (_, digest) =
-                model::hash_file(&staged).context("cannot hash staged first_frame")?;
-            ensure!(
-                format.filename == filename
-                    && request.inputs.first_frame.as_deref() == Some(digest.as_str()),
-                "the staged first_frame does not match the H3 request asset digest"
-            );
-            validate_frame(&staged, format, &ffprobe, &ffmpeg, cwd)?;
-            Ok(filename)
-        })
+    let staged_first = resolved
+        .first_frame
+        .as_deref()
+        .zip(request.inputs.first_frame.as_deref())
+        .map(|(path, digest)| stage_image_asset(path, digest, "first_frame", cwd, &ffprobe, &ffmpeg))
         .transpose()?;
+    let staged_last = resolved
+        .last_frame
+        .as_deref()
+        .zip(request.inputs.last_frame.as_deref())
+        .map(|(path, digest)| stage_image_asset(path, digest, "last_frame", cwd, &ffprobe, &ffmpeg))
+        .transpose()?;
+    let mut staged_ref_images = Vec::with_capacity(resolved.ref_images.len());
+    for (idx, (path, digest)) in resolved
+        .ref_images
+        .iter()
+        .zip(request.inputs.ref_images.iter())
+        .enumerate()
+    {
+        staged_ref_images.push(stage_image_asset(
+            path,
+            digest,
+            &format!("ref_img_{idx}"),
+            cwd,
+            &ffprobe,
+            &ffmpeg,
+        )?);
+    }
+    let mut staged_ref_audios = Vec::with_capacity(resolved.ref_audios.len());
+    for (idx, (path, digest)) in resolved
+        .ref_audios
+        .iter()
+        .zip(request.inputs.ref_audios.iter())
+        .enumerate()
+    {
+        staged_ref_audios.push(stage_binary_asset(
+            path,
+            digest,
+            &format!("ref_audio_{idx}"),
+            cwd,
+        )?);
+    }
+    let mut staged_ref_videos = Vec::with_capacity(resolved.ref_videos.len());
+    for (idx, (path, digest)) in resolved
+        .ref_videos
+        .iter()
+        .zip(request.inputs.ref_videos.iter())
+        .enumerate()
+    {
+        staged_ref_videos.push(stage_binary_asset(
+            path,
+            digest,
+            &format!("ref_video_{idx}"),
+            cwd,
+        )?);
+    }
     let preflight_ms = started.elapsed().as_millis();
 
     let rendering = Instant::now();
@@ -274,8 +450,20 @@ pub fn generate(
     ] {
         engine_command.arg(flag).arg(value.to_string());
     }
-    if let Some(frame) = staged_frame {
+    if let Some(frame) = &staged_first {
         engine_command.args(["-i", frame]);
+    }
+    if let Some(frame) = &staged_last {
+        engine_command.args(["--end-img", frame]);
+    }
+    for img in &staged_ref_images {
+        engine_command.args(["-r", img]);
+    }
+    for audio in &staged_ref_audios {
+        engine_command.args(["--ref-audio", audio]);
+    }
+    for video in &staged_ref_videos {
+        engine_command.args(["--ref-video", video]);
     }
     run_engine(&mut engine_command, &cwd.join("engine.log"))?;
     let engine_ms = rendering.elapsed().as_millis();

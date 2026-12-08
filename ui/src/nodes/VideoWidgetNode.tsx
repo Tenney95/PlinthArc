@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, CircleAlert, Clapperboard, Film, Link2, Maximize2, Sparkles, Upload, Volume2 } from 'lucide-react'
+import { ArrowRight, CircleAlert, Clapperboard, Film, Image as ImageIcon, Link2, Maximize2, Music, Sparkles, Upload, Video, Volume2, X } from 'lucide-react'
 import { API, errorText, request } from '../api'
 import { WorkspaceSelect } from '../WorkspaceSelect'
 import type { Run } from '../types'
@@ -41,7 +41,16 @@ const samplerFields = [
 const modes: [VideoOperation, string][] = [
   ['video.text_to_video@1', '文生视频'],
   ['video.image_to_video@1', '首帧图生视频'],
+  ['video.first_last_frame@1', '首尾帧生视频'],
+  ['video.ref_to_video@1', '多模态参考 (9图/3音/3视频)'],
 ]
+
+const modeShortLabel: Record<VideoOperation, string> = {
+  'video.text_to_video@1': '文生视频',
+  'video.image_to_video@1': '首帧图生',
+  'video.first_last_frame@1': '首尾帧',
+  'video.ref_to_video@1': '多模态参考',
+}
 
 const RING_R = 40
 const RING_C = 2 * Math.PI * RING_R
@@ -60,15 +69,27 @@ export function VideoWidgetNode({
   const [unreadableFrame, setUnreadableFrame] = useState('')
   const uploadLock = useRef(false)
   const frameInput = useRef<HTMLInputElement>(null)
-  const usingFrame = !!linkedFrame || draft.operation === 'video.image_to_video@1'
-  const brokenFrame = usingFrame && Boolean(draft.firstFrame) && unreadableFrame === draft.firstFrame
+  const lastFrameInput = useRef<HTMLInputElement>(null)
+  const refImgInput = useRef<HTMLInputElement>(null)
+  const refAudioInput = useRef<HTMLInputElement>(null)
+  const refVideoInput = useRef<HTMLInputElement>(null)
+
+  const effectiveOp: VideoOperation = linkedFrame && draft.operation === 'video.text_to_video@1'
+    ? 'video.image_to_video@1' : draft.operation
+  const needsFirstFrame = effectiveOp === 'video.image_to_video@1' || effectiveOp === 'video.first_last_frame@1'
+  const needsLastFrame = effectiveOp === 'video.first_last_frame@1'
+  const isRefMode = effectiveOp === 'video.ref_to_video@1'
+  const brokenFrame = needsFirstFrame && Boolean(draft.firstFrame) && unreadableFrame === draft.firstFrame
   const frozen = confirming || submitting
   const framesNum = Math.max(1, Number.parseInt(draft.frames, 10) || 22)
   const stepsNum = Math.max(1, Number.parseInt(wiredSampler ? wiredSampler.steps : draft.steps, 10) || 12)
   const durationSec = (framesNum / 24).toFixed(1)
   const progress = useGenerationProgress(run, working, Math.max(18, stepsNum * 2.5 + framesNum * 0.45))
   const ringOffset = RING_C * (1 - progress.ratio)
-  const modeLabel = usingFrame ? '首帧图生' : '文生视频'
+  const modeLabel = modeShortLabel[effectiveOp]
+  const refImages = draft.refImages ?? []
+  const refAudios = draft.refAudios ?? []
+  const refVideos = draft.refVideos ?? []
 
   const modelOptions = (models ?? []).map((item) => ({
     value: modelChoice(item),
@@ -77,21 +98,31 @@ export function VideoWidgetNode({
   }))
   if (!model) modelOptions.unshift({ value: '', label: models === null ? '正在读取模型' : '选择可用模型', disabled: true })
 
-  async function upload(file: File) {
+  async function uploadAsset(
+    file: File,
+    acceptTypes: readonly string[],
+    maxBytes: number,
+    formatHint: string,
+    onDone: (assetId: string) => void,
+  ) {
     if (uploadLock.current) return
     setUploadError('')
-    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 16 * 1024 * 1024) {
-      setUploadError('请选择不超过 16 MiB 的 PNG 或 JPEG 图片。')
+    const mime = file.type || (file.name.toLowerCase().endsWith('.wav') ? 'audio/wav'
+      : file.name.toLowerCase().endsWith('.mp4') ? 'video/mp4'
+      : file.name.toLowerCase().endsWith('.webm') ? 'video/webm'
+      : file.name.toLowerCase().endsWith('.avi') ? 'video/x-msvideo' : '')
+    if (!acceptTypes.includes(mime) || file.size > maxBytes) {
+      setUploadError(formatHint)
       return
     }
     uploadLock.current = true
     setUploading(true)
     try {
       const { asset_id } = await request<{ asset_id: string }>('/assets', {
-        method: 'POST', headers: { 'Content-Type': file.type }, body: file,
+        method: 'POST', headers: { 'Content-Type': mime }, body: file,
       })
       setUnreadableFrame('')
-      onDraft({ firstFrame: asset_id })
+      onDone(asset_id)
     } catch (error) {
       setUploadError(errorText(error))
     } finally {
@@ -181,7 +212,7 @@ export function VideoWidgetNode({
             <div className="ui-field">
               <label className="widget-s13__banner-label" htmlFor={id + '-model'}>H3 模型</label>
               <WorkspaceSelect id={id + '-model'} label="H3 模型" value={model ? modelChoice(model) : ''}
-                options={modelOptions} compact disabled={frozen || node.wiringMode === 'explicit' || !models?.some((item) => item.ready)}
+                options={modelOptions} compact disabled={frozen || !models?.some((item) => item.ready)}
                 onChange={(value) => {
                   const chosen = models?.find((item) => modelChoice(item) === value)
                   if (chosen) onDraft({ modelDigest: chosen.model_digest, profileId: chosen.profile_id })
@@ -189,7 +220,7 @@ export function VideoWidgetNode({
             </div>
             <div className="ui-field">
               <label className="widget-s13__banner-label" htmlFor={id + '-mode'}>生成方式</label>
-              <WorkspaceSelect id={id + '-mode'} label="生成方式" value={linkedFrame ? 'video.image_to_video@1' : draft.operation} compact disabled={frozen || !!linkedFrame}
+              <WorkspaceSelect id={id + '-mode'} label="生成方式" value={effectiveOp} compact disabled={frozen}
                 options={modes.map(([value, label]) => ({ value, label, disabled: !!model && !model.operations.includes(value) }))}
                 onChange={(operation) => onDraft({ operation })} />
             </div>
@@ -203,12 +234,12 @@ export function VideoWidgetNode({
           </div>}
         </div>
 
-        {linkedFrame && <div className="ui-field widget-s13__banner widget-s13__banner--linked">
+        {linkedFrame && needsFirstFrame && <div className="ui-field widget-s13__banner widget-s13__banner--linked">
           <span className="widget-s13__banner-label"><Link2 size={11} aria-hidden="true" /> 首帧图片 · 链路注入</span>
           <span className="widget-s13__hint">来自图像生成 · {linkedFrame.draft.prompt || '待填写提示词'}</span>
         </div>}
 
-        {usingFrame && !linkedFrame && <div className="ui-field widget-s13__banner">
+        {needsFirstFrame && !linkedFrame && <div className="ui-field widget-s13__banner">
           <label className="widget-s13__banner-label" htmlFor={id + '-choose-frame'}>首帧图片</label>
           <div className="ui-file-upload">
             <input ref={frameInput} id={id + '-frame'} type="file" accept="image/png,image/jpeg" hidden
@@ -216,13 +247,13 @@ export function VideoWidgetNode({
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0]
                 event.currentTarget.value = ''
-                if (file) void upload(file)
+                if (file) void uploadAsset(file, ['image/png', 'image/jpeg'], 16 * 1024 * 1024, '请选择不超过 16 MiB 的 PNG 或 JPEG 图片。', (assetId) => onDraft({ firstFrame: assetId }))
               }} />
             <button id={id + '-choose-frame'} type="button" className="ui-btn ui-btn--sm ui-file-upload__button"
               aria-label="选择首帧图片" aria-describedby={id + '-frame-help'} disabled={frozen || uploading}
               onClick={() => frameInput.current?.click()}><Upload aria-hidden="true" />选择图片</button>
             <span className={`ui-file-upload__name${draft.firstFrame && !brokenFrame ? ' is-selected' : ''}`} role="status">
-              {uploading ? '正在上传首帧…' : brokenFrame ? '首帧不可用' : draft.firstFrame ? '已添加首帧' : '未选择图片'}
+              {uploading ? '正在上传…' : brokenFrame ? '首帧不可用' : draft.firstFrame ? '已添加首帧' : '未选择图片'}
             </span>
           </div>
           <div className="widget-s13__hint" id={id + '-frame-help'}>PNG 或 JPEG，最大 16 MiB</div>
@@ -232,10 +263,106 @@ export function VideoWidgetNode({
             <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={frozen || uploading}
               onClick={() => { onDraft({ firstFrame: '' }); setUploadError('') }}>移除首帧</button>
           </div>}
-          {(uploadError || brokenFrame) && <div className="ui-alert ui-alert--danger" role="alert">
-            <CircleAlert className="ui-alert__icon" size={15} aria-hidden="true" />
-            <div className="ui-alert__body">{uploadError || '首帧无法读取，请重新选择。'}</div>
+        </div>}
+
+        {needsLastFrame && <div className="ui-field widget-s13__banner">
+          <label className="widget-s13__banner-label" htmlFor={id + '-choose-last'}>尾帧图片（FLF2V）</label>
+          <div className="ui-file-upload">
+            <input ref={lastFrameInput} id={id + '-last-frame'} type="file" accept="image/png,image/jpeg" hidden
+              disabled={frozen || uploading}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) void uploadAsset(file, ['image/png', 'image/jpeg'], 16 * 1024 * 1024, '请选择不超过 16 MiB 的 PNG 或 JPEG 尾帧图片。', (assetId) => onDraft({ lastFrame: assetId }))
+              }} />
+            <button id={id + '-choose-last'} type="button" className="ui-btn ui-btn--sm ui-file-upload__button"
+              aria-label="选择尾帧图片" disabled={frozen || uploading}
+              onClick={() => lastFrameInput.current?.click()}><Upload aria-hidden="true" />选择尾帧</button>
+            <span className={`ui-file-upload__name${draft.lastFrame ? ' is-selected' : ''}`} role="status">
+              {uploading ? '正在上传…' : draft.lastFrame ? '已添加尾帧' : '未选择尾帧'}
+            </span>
+          </div>
+          {draft.lastFrame && <div className="workflow-video-node__frame">
+            <img src={API + '/assets/' + encodeURIComponent(draft.lastFrame)} alt="尾帧预览" />
+            <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={frozen || uploading}
+              onClick={() => { onDraft({ lastFrame: '' }); setUploadError('') }}>移除尾帧</button>
           </div>}
+        </div>}
+
+        {isRefMode && <div className="ui-field widget-s13__banner widget-h3-refs">
+          <span className="widget-s13__banner-label">多模态参考素材 · Ref2VA</span>
+
+          {/* Reference Images (up to 9) */}
+          <div className="widget-h3-ref-row">
+            <input ref={refImgInput} type="file" accept="image/png,image/jpeg" hidden disabled={frozen || uploading || refImages.length >= 9}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void uploadAsset(file, ['image/png', 'image/jpeg'], 16 * 1024 * 1024, '参考图需为不超过 16 MiB 的 PNG/JPEG。', (id) => onDraft({ refImages: [...refImages, id].slice(0, 9) }))
+              }} />
+            <button type="button" className="widget-h3-ref-btn" disabled={frozen || uploading || refImages.length >= 9}
+              onClick={() => refImgInput.current?.click()}>
+              <ImageIcon size={12} aria-hidden="true" /> 参考图 ({refImages.length}/9)
+            </button>
+
+            {/* Reference Audios (up to 3, WAV) */}
+            <input ref={refAudioInput} type="file" accept="audio/wav,.wav" hidden disabled={frozen || uploading || refAudios.length >= 3}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void uploadAsset(file, ['audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave'], 64 * 1024 * 1024, '参考音频需为不超过 64 MiB 的 WAV 文件。', (id) => onDraft({ refAudios: [...refAudios, id].slice(0, 3) }))
+              }} />
+            <button type="button" className="widget-h3-ref-btn" disabled={frozen || uploading || refAudios.length >= 3}
+              onClick={() => refAudioInput.current?.click()}>
+              <Music size={12} aria-hidden="true" /> 音频 ({refAudios.length}/3)
+            </button>
+
+            {/* Reference Videos (up to 3, MP4/WebM/AVI) */}
+            <input ref={refVideoInput} type="file" accept="video/mp4,video/webm,video/x-msvideo,.mp4,.webm,.avi" hidden disabled={frozen || uploading || refVideos.length >= 3}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void uploadAsset(file, ['video/mp4', 'video/webm', 'video/x-msvideo', 'video/avi'], 64 * 1024 * 1024, '参考视频需为不超过 64 MiB 的 MP4/WebM/AVI。', (id) => onDraft({ refVideos: [...refVideos, id].slice(0, 3) }))
+              }} />
+            <button type="button" className="widget-h3-ref-btn" disabled={frozen || uploading || refVideos.length >= 3}
+              onClick={() => refVideoInput.current?.click()}>
+              <Video size={12} aria-hidden="true" /> 视频 ({refVideos.length}/3)
+            </button>
+          </div>
+
+          {refImages.length > 0 && <div className="widget-h3-ref-thumbs">
+            {refImages.map((assetId, idx) => (
+              <div className="widget-h3-ref-thumb" key={`${assetId}-${idx}`}>
+                <img src={API + '/assets/' + encodeURIComponent(assetId)} alt={`参考图 ${idx + 1}`} />
+                <button type="button" className="widget-h3-ref-del" aria-label={`移除参考图 ${idx + 1}`} disabled={frozen}
+                  onClick={() => onDraft({ refImages: refImages.filter((_, i) => i !== idx) })}><X size={10} /></button>
+              </div>
+            ))}
+          </div>}
+
+          {(refAudios.length > 0 || refVideos.length > 0) && <div className="widget-h3-ref-chips">
+            {refAudios.map((assetId, idx) => (
+              <span className="widget-h3-ref-chip" key={`a-${assetId}-${idx}`}>
+                <Music size={10} aria-hidden="true" /> 音频 #{idx + 1} · {assetId.slice(0, 6)}
+                <button type="button" aria-label={`移除参考音频 ${idx + 1}`} disabled={frozen}
+                  onClick={() => onDraft({ refAudios: refAudios.filter((_, i) => i !== idx) })}><X size={10} /></button>
+              </span>
+            ))}
+            {refVideos.map((assetId, idx) => (
+              <span className="widget-h3-ref-chip" key={`v-${assetId}-${idx}`}>
+                <Video size={10} aria-hidden="true" /> 视频 #{idx + 1} · {assetId.slice(0, 6)}
+                <button type="button" aria-label={`移除参考视频 ${idx + 1}`} disabled={frozen}
+                  onClick={() => onDraft({ refVideos: refVideos.filter((_, i) => i !== idx) })}><X size={10} /></button>
+              </span>
+            ))}
+          </div>}
+
+          <span className="widget-s13__hint">支持最多 9 张 PNG/JPEG、3 段 WAV 音频、3 段 MP4/WebM/AVI 视频</span>
+        </div>}
+
+        {(uploadError || brokenFrame) && <div className="ui-alert ui-alert--danger" role="alert">
+          <CircleAlert className="ui-alert__icon" size={15} aria-hidden="true" />
+          <div className="ui-alert__body">{uploadError || '首帧无法读取，请重新选择。'}</div>
         </div>}
 
         {/* S13 Frosted Glass Prompt Card */}
