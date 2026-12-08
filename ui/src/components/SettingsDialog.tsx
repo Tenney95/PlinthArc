@@ -2,8 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUpRight, Cpu, ExternalLink, FolderOpen, HardDriveDownload, Info, LayoutTemplate, Monitor, Moon, Palette, Sun, X } from 'lucide-react'
 import { chooseLocalDirectory, errorText, request } from '../api'
 import { isDesktop } from '../desktop'
+import { displayDirectoryPath } from '../path'
 import type { DirectoryAction, DirectoryKey, Settings, SettingsInput, ThemePreference } from '../types'
 import { Notice } from './Feedback'
+import { ModelSetupPanel } from './ModelSetupPanel'
+
+export type SettingsSection = 'storage' | 'models' | 'appearance' | 'runtime' | 'about'
 
 const directoryFields = [
   { key: 'model_dir', label: '模型目录', hint: '内置模型需要此目录包含 model.json。使用已装插件时可留空。', required: false },
@@ -16,35 +20,50 @@ const themeOptions = [
   { value: 'system', label: '跟随系统', icon: Monitor },
 ] as const
 
-function displayDirectoryPath(path: string) {
-  const ordinary = /^\\\\\?\\([A-Za-z]:\\.*)$/.exec(path)?.[1]
-  if (!ordinary || ordinary.length >= 260) return path
-
-  // Preserve extended paths whose components may be interpreted differently by Win32.
-  const special = /^ |[. ]$|[<>:"/|?*\x00-\x1f]|^(?:CON(?:IN\$|OUT\$)?|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:[. ]|$)/i
-  return ordinary.slice(3).split('\\').some((part) => special.test(part)) ? path : ordinary
-}
-
-export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup, onClose, onSaved }: {
+export function SettingsDialog({
+  initial,
+  initialSection = 'storage',
+  needsModelSetup = false,
+  theme,
+  onThemeChange,
+  onModelsChanged,
+  onClose,
+  onSaved,
+}: {
   initial: Settings
+  initialSection?: SettingsSection
+  needsModelSetup?: boolean
   theme: ThemePreference
   onThemeChange(value: ThemePreference): void
-  onOpenModelSetup?: (targetDir?: string) => void
+  onModelsChanged?: () => void
   onClose(): void
   onSaved(value: Settings): void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<SettingsInput>({ model_dir: initial.model_dir, output_dir: initial.output_dir, backend: initial.backend })
-  const [section, setSection] = useState<'storage' | 'appearance' | 'runtime' | 'about'>('storage')
+  const [section, setSection] = useState<SettingsSection>(initialSection)
   const [saving, setSaving] = useState(false)
+  const [modelSetupBusy, setModelSetupBusy] = useState(false)
   const [pathAction, setPathAction] = useState<{ key: DirectoryKey; action: DirectoryAction } | null>(null)
   const [error, setError] = useState('')
+  const prevInitialModelDir = useRef(initial.model_dir)
   const desktop = isDesktop()
-  const busy = saving || pathAction !== null
+  const busy = saving || pathAction !== null || modelSetupBusy
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [])
+
+  useEffect(() => {
+    if (initial.model_dir !== prevInitialModelDir.current) {
+      setDraft((current) => (
+        current.model_dir === prevInitialModelDir.current
+          ? { ...current, model_dir: initial.model_dir }
+          : current
+      ))
+      prevInitialModelDir.current = initial.model_dir
+    }
+  }, [initial.model_dir])
 
   async function actOnDirectory(key: DirectoryKey, action: DirectoryAction) {
     setError('')
@@ -68,7 +87,7 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || section === 'appearance' || section === 'about') return
+    if (busy || section === 'models' || section === 'appearance' || section === 'about') return
     const missing = directoryFields.find(({ key, required }) => required && !draft[key])
     if (missing || !draft.backend.trim()) {
       setSection(missing ? 'storage' : 'runtime')
@@ -105,6 +124,12 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
           aria-controls="settings-storage" onClick={() => setSection('storage')}>
           <FolderOpen size={18} aria-hidden="true" />文件与目录
         </button>
+        <button type="button" className={`settings-nav-item ui-menu__item ui-pad-sm${section === 'models' ? ' is-active' : ''}`} aria-pressed={section === 'models'}
+          aria-controls="settings-models" onClick={() => setSection('models')}>
+          <HardDriveDownload size={18} aria-hidden="true" />
+          <span>模型安装</span>
+          {needsModelSetup && <span className="settings-nav-dot" aria-hidden="true" />}
+        </button>
         <button type="button" className={`settings-nav-item ui-menu__item ui-pad-sm${section === 'appearance' ? ' is-active' : ''}`} aria-pressed={section === 'appearance'}
           aria-controls="settings-appearance" onClick={() => setSection('appearance')}>
           <Palette size={18} aria-hidden="true" />外观
@@ -119,6 +144,15 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
         </button>
       </nav>
       <div className="settings-body">
+        {section === 'models' ? (
+          <section id="settings-models" className="settings-models-panel" aria-labelledby="settings-models-title">
+            <ModelSetupPanel
+              initialTargetDir={displayDirectoryPath(draft.model_dir)}
+              onModelsChanged={() => onModelsChanged?.()}
+              onBusyChange={setModelSetupBusy}
+            />
+          </section>
+        ) : (
         <div className="settings-content ui-scroll ui-pad-sm">
           <section id="settings-storage" aria-labelledby="settings-storage-title" hidden={section !== 'storage'}>
             <h3 id="settings-storage-title" className="settings-section-title ui-card__title">文件与目录</h3>
@@ -144,7 +178,7 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
                 </div>
                 <p id={`${key}-hint`} className="ui-hint">{hint}</p>
               </div>)}
-              {onOpenModelSetup && <div className="ui-field">
+              <div className="ui-field">
                 <div className="settings-about-row">
                   <div className="settings-about-meta">
                     <span className="ui-label">模型安装引导</span>
@@ -154,17 +188,13 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
                     type="button"
                     className="ui-btn ui-btn--secondary ui-btn--sm"
                     disabled={busy}
-                    onClick={() => {
-                      const dir = draft.model_dir
-                      onClose()
-                      onOpenModelSetup(dir)
-                    }}
+                    onClick={() => setSection('models')}
                   >
                     <HardDriveDownload size={14} aria-hidden="true" />
-                    打开模型安装引导
+                    前往模型安装
                   </button>
                 </div>
-              </div>}
+              </div>
             </div>
           </section>
           <section id="settings-appearance" aria-labelledby="settings-appearance-title" hidden={section !== 'appearance'}>
@@ -192,7 +222,7 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
             <div className="settings-card ui-card ui-pad-sm">
               <div className="ui-field">
                 <label className="ui-label" htmlFor="engine">推理引擎</label>
-                <input className="ui-input ui-input--sm" id="engine" readOnly value={initial.engine} placeholder="未配置 sd-cli"
+                <input className="ui-input ui-input--sm" id="engine" readOnly value={displayDirectoryPath(initial.engine)} placeholder="未配置 sd-cli"
                   spellCheck={false} aria-describedby="engine-hint" />
                 <p className="ui-hint" id="engine-hint">{desktop ? '通过启动环境的 PLINTHARC_ENGINE 设置。' : '通过服务启动参数 --engine 设置。'}</p>
               </div>
@@ -236,7 +266,8 @@ export function SettingsDialog({ initial, theme, onThemeChange, onOpenModelSetup
             </div>
           </section>
         </div>
-        {((section !== 'appearance' && section !== 'about') || error) && <footer className="settings-footer ui-pad-sm">
+        )}
+        {section !== 'models' && (((section !== 'appearance' && section !== 'about') || error)) && <footer className="settings-footer ui-pad-sm">
           {error && <Notice>{error}</Notice>}
           {section !== 'appearance' && section !== 'about' && <div className="settings-actions ui-row">
             <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onClose} disabled={busy}>取消</button>

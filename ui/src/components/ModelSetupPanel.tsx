@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2, CircleAlert, Copy, Download, ExternalLink, FolderOpen, FolderPlus,
-  Globe, HardDriveDownload, Info, RefreshCw, Sparkles, Square, X, Zap,
+  Globe, Info, RefreshCw, Sparkles, Square, Zap,
 } from 'lucide-react'
 import { chooseLocalDirectory, errorText, request } from '../api'
+import { displayDirectoryPath } from '../path'
 import '../ModelSetupDialog.css'
 
 export type MirrorPreset = {
@@ -99,11 +100,6 @@ function initialMirrorChoice(): MirrorChoice {
   return detectChinaRegion() ? 'hf-mirror' : 'huggingface'
 }
 
-function displayDirectoryPath(path: string) {
-  const ordinary = /^\\\\\?\\([A-Za-z]:\\.*)$/.exec(path)?.[1]
-  return ordinary && ordinary.length < 260 ? ordinary : path
-}
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
@@ -152,20 +148,19 @@ function componentStatusBadge(component: ComponentStatus) {
   return { label: '未安装', tone: '' }
 }
 
-export function ModelSetupDialog({
+export function ModelSetupPanel({
   initialTargetDir,
-  onClose,
   onModelsChanged,
+  onBusyChange,
 }: {
   initialTargetDir?: string
-  onClose(): void
   onModelsChanged(): void
+  onBusyChange?(busy: boolean): void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const isChina = useMemo(() => detectChinaRegion(), [])
   const [status, setStatus] = useState<ModelSetupStatus | null>(null)
   const [loading, setLoading] = useState(true)
-  const [targetDir, setTargetDir] = useState(initialTargetDir ?? '')
+  const [targetDir, setTargetDir] = useState(() => displayDirectoryPath(initialTargetDir ?? ''))
   const [selectedPackId, setSelectedPackId] = useState('z-image-turbo')
   const [installMethod, setInstallMethod] = useState<InstallMethod>('download')
   const [mirror, setMirror] = useState<MirrorChoice>(initialMirrorChoice)
@@ -175,9 +170,12 @@ export function ModelSetupDialog({
   const [copiedKey, setCopiedKey] = useState('')
   const lastCompletedJobId = useRef<string | null>(null)
 
+  const busy = Boolean(actionBusy)
+
   useEffect(() => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal()
-  }, [])
+    onBusyChange?.(busy)
+    return () => onBusyChange?.(false)
+  }, [busy, onBusyChange])
 
   const fetchStatus = useCallback(async (dirOverride?: string, silent = false) => {
     if (!silent) setLoading(true)
@@ -205,7 +203,7 @@ export function ModelSetupDialog({
   }, [onModelsChanged, targetDir])
 
   useEffect(() => {
-    void fetchStatus(initialTargetDir ?? '')
+    void fetchStatus(displayDirectoryPath(initialTargetDir ?? ''))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -369,29 +367,17 @@ export function ModelSetupDialog({
 
   const activePack = status?.packs.find((p) => p.id === selectedPackId) ?? status?.packs[0] ?? null
   const missingCount = activePack ? activePack.components.filter((c) => c.status !== 'present').length : 0
-  const busy = Boolean(actionBusy)
   const progressPct = job && job.total_bytes > 0
     ? Math.min(100, (job.downloaded_bytes / job.total_bytes) * 100)
     : 0
 
-  return <dialog
-    ref={dialog}
-    className="model-setup-dialog ui-dialog-surface"
-    aria-labelledby="model-setup-title"
-    onClose={onClose}
-    onCancel={(event) => {
-      if (busy) event.preventDefault()
-    }}
-  >
-    <header className="model-setup__header ui-row ui-row--between ui-pad-sm">
-      <div className="ui-row">
-        <span className="model-setup__header-icon"><HardDriveDownload size={17} aria-hidden="true" /></span>
+  return <div className="model-setup-panel">
+    <div className="model-setup__body ui-stack ui-scroll ui-pad-sm">
+      <div className="ui-row ui-row--between">
         <div>
-          <h2 id="model-setup-title" className="ui-title">模型安装引导</h2>
+          <h3 id="settings-models-title" className="ui-card__title">模型安装</h3>
           <p className="ui-hint">支持软件内高速下载（含国内加速镜像、断点续传）或手动放置已有权重文件</p>
         </div>
-      </div>
-      <div className="ui-row">
         <button
           type="button"
           className="ui-icon-btn ui-icon-btn--sm"
@@ -402,25 +388,14 @@ export function ModelSetupDialog({
         >
           <RefreshCw size={15} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className="ui-close-btn"
-          aria-label="关闭模型安装引导"
-          disabled={busy}
-          onClick={() => dialog.current?.close()}
-        >
-          <X size={17} aria-hidden="true" />
-        </button>
       </div>
-    </header>
 
-    <div className="model-setup__body ui-stack ui-scroll ui-pad">
       {/* Step 1: Directory & Mirror */}
       <section className="model-setup__section ui-card ui-stack ui-pad-sm">
         <div className="ui-row ui-row--between">
           <div className="ui-row">
             <span className="model-setup__step-badge">1</span>
-            <h3 className="ui-card__title">选择模型目录与下载加速源</h3>
+            <h4 className="ui-card__title">选择模型目录与下载加速源</h4>
           </div>
           {status && !status.target_dir_exists && (
             <span className="ui-badge ui-badge--warning">目录尚未创建</span>
@@ -496,7 +471,7 @@ export function ModelSetupDialog({
       <section className="model-setup__section ui-card ui-stack ui-pad-sm">
         <div className="ui-row">
           <span className="model-setup__step-badge">2</span>
-          <h3 className="ui-card__title">选择要安装的模型包</h3>
+          <h4 className="ui-card__title">选择要安装的模型包</h4>
         </div>
         <div className="model-setup__packs">
           {(status?.packs ?? []).map((pack) => {
@@ -596,7 +571,7 @@ export function ModelSetupDialog({
           <div className="ui-row ui-row--between">
             <div className="ui-row">
               <span className="model-setup__step-badge">3</span>
-              <h3 className="ui-card__title">获取与放置 {activePack.name} 模型文件</h3>
+              <h4 className="ui-card__title">获取与放置 {activePack.name} 模型文件</h4>
             </div>
             <div className="ui-tabs ui-tabs--sm" role="tablist" aria-label="安装方式">
               <div className="ui-tabs__content">
@@ -761,5 +736,5 @@ export function ModelSetupDialog({
         )}
       </div>
     </footer>
-  </dialog>
+  </div>
 }
