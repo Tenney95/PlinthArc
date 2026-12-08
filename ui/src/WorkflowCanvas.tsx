@@ -311,6 +311,11 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     ports.find((port) => port.direction === direction && sameEndpoint(port.endpoint, endpoint))
   const activePort = wire ?? armed
   const origin = activePort && findPort(activePort.endpoint, activePort.direction)
+  const connectedPorts = new Set<string>()
+  for (const edge of edges) {
+    connectedPorts.add(`${edge.source.nodeId}:output:${edge.source.portId}`)
+    connectedPorts.add(`${edge.target.nodeId}:input:${edge.target.portId}`)
+  }
   const edgesVisible = display.edgeMode !== 'hidden'
   const selectedConnection = edgesVisible ? edges.find((edge) => edge.id === selectedEdge) : undefined
   const contextNode = contextMenu?.kind === 'node' ? nodes.find((node) => node.id === contextMenu.id) : undefined
@@ -832,10 +837,13 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                 <div className="workflow-node__measure" data-measure-id={node.id} ref={bindMeasure(node.id)}>
                   {renderNode(nodes[index])}
                 </div>
-                {ports.filter((port) => port.endpoint.nodeId === node.id).map((port) => (
-                  <button key={`${port.direction}:${port.port.id}`} type="button"
-                    className={`workflow-port${origin && compatible(origin, port) ? ' is-compatible' : ''}`}
+                {ports.filter((port) => port.endpoint.nodeId === node.id).map((port) => {
+                  const portKey = `${port.endpoint.nodeId}:${port.direction}:${port.port.id}`
+                  const isConnected = connectedPorts.has(portKey)
+                  return <button key={`${port.direction}:${port.port.id}`} type="button"
+                    className={`workflow-port${origin && compatible(origin, port) ? ' is-compatible' : ''}${isConnected ? ' is-connected' : ''}`}
                     data-direction={port.direction} data-port-id={port.port.id} data-port-type={port.port.type}
+                    data-connected={isConnected || undefined}
                     style={{
                       top: port.point.y - node.y - PORT_SIZE / 2 - 1,
                       '--port-accent': portAccent(port.port.type, node.kind),
@@ -844,10 +852,10 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
                     aria-pressed={origin?.direction === port.direction && sameEndpoint(origin.endpoint, port.endpoint)}
                     title={`${port.port.label ?? port.port.id} · ${port.direction === 'input' ? '输入' : '输出'}`}
                     onPointerDown={(event) => startPort(event, port)}
-                    onPointerEnter={() => setHoveredPortKey(`${port.endpoint.nodeId}:${port.direction}:${port.port.id}`)}
+                    onPointerEnter={() => setHoveredPortKey(portKey)}
                     onPointerLeave={() => setHoveredPortKey(null)}
                     onClick={(event) => pressPort(port, event.detail)} />
-                ))}
+                })}
               </div>
             </CanvasNode>
           ))}

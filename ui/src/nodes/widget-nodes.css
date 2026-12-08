@@ -155,7 +155,7 @@
 
 :root:not([data-theme='dark']) .widget-bottom-glow { opacity: 0.2; }
 
-.widget-card > *:not(.widget-aurora, .widget-bottom-glow, .widget-model-sheen, .widget-model-dots, .widget-folder-deck) {
+.widget-card > *:not(.widget-aurora, .widget-bottom-glow, .widget-model-sheen, .widget-model-dots, .widget-folder-deck, .widget-c-wave-bg, .widget-c-s14__curve) {
   position: relative;
   z-index: 1;
 }
@@ -1471,6 +1471,17 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 24%, transparent);
 }
 
+.workflow-port.is-connected::after {
+  position: absolute;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #ffffff 0%, currentColor 72%);
+  box-shadow: 0 0 6px currentColor, 0 0 2px #ffffff;
+  pointer-events: none;
+  content: '';
+}
+
 .workflow-port__label {
   max-width: 168px;
   border-radius: 999px;
@@ -2159,12 +2170,13 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .widget-c-s14__curve {
-  position: absolute;
-  inset: auto 0 0 0;
+  position: absolute !important;
+  inset: 0;
   width: 100%;
-  height: 92px;
+  height: 100%;
   pointer-events: none;
-  opacity: 0.7;
+  z-index: 0 !important;
+  opacity: 0.72;
 }
 .widget-c-s14__head {
   position: relative;
@@ -2217,65 +2229,211 @@
   color: rgba(255, 255, 255, 0.86);
 }
 
-/* 2. Text Encoder — s07 Crisp Porcelain White Editorial Card */
+/* Shared full-bleed functional background SVG (zero layout height, always behind content) */
+.widget-c-wave-bg {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0 !important;
+}
+
+/* Text Encoder background motion (plays only when selected) */
+.widget-bg-text__arc {
+  stroke-dasharray: 8 6;
+}
+.workflow-node.is-selected .widget-bg-text__arc {
+  animation: widget-bg-dash 2s linear infinite;
+}
+.workflow-node.is-selected .widget-bg-text__arc--2 { animation-duration: 1.7s; animation-delay: -0.6s; }
+.workflow-node.is-selected .widget-bg-text__arc--3 { animation-duration: 2.3s; animation-delay: -1.1s; }
+.workflow-node.is-selected .widget-bg-text__nodes circle {
+  animation: widget-sel-breathe 1.6s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-bg-text__nodes circle:nth-child(even) { animation-delay: -0.8s; }
+
+/* Video/Image VAE background motion (plays only when selected) */
+.widget-bg-vae__layer {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.workflow-node.is-selected .widget-bg-vae__layer {
+  animation: widget-bg-frame 2.4s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-bg-vae__layer--2 { animation-delay: -0.75s; }
+.workflow-node.is-selected .widget-bg-vae__layer--3 { animation-delay: -1.5s; }
+
+/* Audio VAE background motion (plays only when selected) */
+.widget-bg-audio__ribbon,
+.widget-bg-audio__sine {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.workflow-node.is-selected .widget-bg-audio__ribbon {
+  animation: widget-s12-wave 2.2s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-bg-audio__sine--1 {
+  animation: widget-bg-audio-flow 1.9s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-bg-audio__sine--2 {
+  animation: widget-bg-audio-flow 2.3s ease-in-out infinite reverse;
+}
+
+@keyframes widget-bg-dash {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes widget-bg-frame {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.72; }
+  50% { transform: translate(-4px, -3px) scale(1.03); opacity: 1; }
+}
+@keyframes widget-bg-audio-flow {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-4px) scaleY(1.18); }
+}
+@keyframes widget-s12-wave {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(3px) scaleY(1.08); }
+}
+
+/* 2. Text Encoder — s12 Balance Rising Silk-Hill Card */
 .widget-c-s07 {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   min-height: 152px;
-  padding: 14px 16px 13px;
+  padding: 13px 15px 12px;
   border-radius: calc(var(--widget-radius) - 1px);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: linear-gradient(175deg, #ffffff 0%, #f5f7fb 100%);
-  color: #16181f;
-  box-shadow: inset 0 1px 0 #fff;
+  border: 1px solid rgba(190, 210, 255, 0.16);
+  background:
+    radial-gradient(64% 60% at 88% 82%, rgba(164, 180, 255, 0.16) 0%, transparent 70%),
+    linear-gradient(155deg, #1b1f2e 0%, #161926 58%, #131622 100%);
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  overflow: hidden;
 }
-.widget-c-s07__top { display: grid; gap: 3px; user-select: none; }
-.widget-c-s07__meta {
+.widget-c-s07 > *:not(.widget-c-wave-bg),
+.widget-c-s02mint > *:not(.widget-c-wave-bg),
+.widget-c-s02pink > *:not(.widget-c-wave-bg) {
+  position: relative;
+  z-index: 1;
+}
+:root:not([data-theme='dark']) .widget-c-s07 {
+  border-color: rgba(148, 163, 210, 0.22);
+  background:
+    radial-gradient(66% 58% at 86% 86%, rgba(196, 181, 253, 0.22) 0%, transparent 72%),
+    linear-gradient(160deg, #ffffff 0%, #fafbff 60%, #f3f5fc 100%);
+  color: #14161a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+.widget-c-s07__head {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+.widget-c-s07__copy {
+  display: grid;
+  gap: 2px;
+}
+.widget-c-s07__eyebrow {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #7c8599;
+  color: rgba(186, 206, 248, 0.72);
 }
+:root:not([data-theme='dark']) .widget-c-s07__eyebrow { color: #7e869c; }
 .widget-c-s07__word {
-  margin: 2px 0 0;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: #111319;
-}
-.widget-c-s07__phonetic {
   margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+:root:not([data-theme='dark']) .widget-c-s07__word { color: #14161a; }
+.widget-c-s07__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0 2px;
   font-family: Georgia, 'Times New Roman', serif;
   font-style: italic;
-  font-size: 11px;
-  color: #6b7488;
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 700;
+  color: rgba(196, 216, 255, 0.78);
+}
+:root:not([data-theme='dark']) .widget-c-s07__glyph {
+  color: rgba(99, 122, 232, 0.78);
+}
+.widget-c-s07__tokens {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+}
+.widget-c-s07__tokens span {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(190, 218, 250, 0.14);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(203, 223, 248, 0.78);
+  transition: background 220ms ease, color 220ms ease, transform 220ms ease;
+}
+.widget-c-s07__tokens span.is-lit {
+  background: rgba(147, 197, 253, 0.18);
+  border-color: rgba(186, 224, 255, 0.34);
+  color: #eef6ff;
+}
+:root:not([data-theme='dark']) .widget-c-s07__tokens span {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: rgba(59, 130, 246, 0.16);
+  color: #475569;
+}
+:root:not([data-theme='dark']) .widget-c-s07__tokens span.is-lit {
+  background: rgba(219, 234, 254, 0.9);
+  border-color: rgba(96, 165, 250, 0.42);
+  color: #1d4ed8;
 }
 .widget-c-s07__bar { display: flex; align-items: center; gap: 8px; }
 .widget-c-s07__picker { flex: 1; min-width: 0; }
 .widget-c-s07__picker .ui-select__trigger {
   height: 27px;
-  border: 0 !important;
+  border: 1px solid rgba(190, 218, 250, 0.2) !important;
   border-radius: 999px !important;
-  padding-inline: 12px 26px !important;
-  background: #14161e !important;
-  color: #ffffff !important;
+  padding-inline: 11px 25px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #f1f5f9 !important;
   font-size: 11px;
   font-weight: 600;
-  box-shadow: 0 4px 12px -4px rgba(17, 19, 25, 0.35) !important;
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
-.widget-c-s07__picker .ui-select__chevron { color: rgba(255, 255, 255, 0.85); }
-.widget-c-s07__dot {
-  width: 8px;
-  height: 8px;
+:root:not([data-theme='dark']) .widget-c-s07__picker .ui-select__trigger {
+  border-color: rgba(59, 130, 246, 0.2) !important;
+  background: rgba(255, 255, 255, 0.8) !important;
+  color: #0f172a !important;
+}
+.widget-c-s07__picker .ui-select__trigger:disabled { opacity: 0.82; }
+.widget-c-s07__picker .ui-select__chevron { color: rgba(186, 218, 250, 0.85); }
+:root:not([data-theme='dark']) .widget-c-s07__picker .ui-select__chevron { color: #3b82f6; }
+.widget-c-s07__hash {
   flex: none;
-  border-radius: 50%;
-  background: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: rgba(186, 218, 250, 0.72);
 }
+:root:not([data-theme='dark']) .widget-c-s07__hash { color: #5b7294; }
 
 /* 3. ClipProj — s06 Vivid Solar Orange + s11 Jet-Black Split Card */
 .widget-c-s11split {
@@ -2340,9 +2498,10 @@
   color: rgba(255, 255, 255, 0.56);
 }
 
-/* 4 & 5. s02 Vivid Aurora Glass Cards (Mint for Video/Image VAE, Rose-Pink for Audio VAE) */
+/* 4 & 5. s12 Mindful Moments Soft Layered-Wave Cards (Seafoam Mint & Pastel Lavender) */
 .widget-c-s02mint,
 .widget-c-s02pink {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2350,22 +2509,54 @@
   min-height: 152px;
   padding: 14px 15px 13px;
   border-radius: calc(var(--widget-radius) - 1px);
-  color: #fff;
+  color: #f8fafc;
+  overflow: hidden;
 }
 .widget-c-s02mint {
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(167, 243, 224, 0.22);
   background:
-    radial-gradient(80% 50% at 50% 105%, rgba(224, 255, 248, 0.72) 0%, transparent 70%),
-    linear-gradient(155deg, #27b99e 0%, #1b8f9c 46%, #3379a6 100%);
-  box-shadow: inset 0 0 18px 2px rgba(215, 255, 244, 0.36);
+    radial-gradient(82% 58% at 90% 68%, rgba(167, 243, 224, 0.2) 0%, transparent 70%),
+    linear-gradient(155deg, #1b383d 0%, #1c3f45 50%, #162e36 100%);
+  box-shadow: inset 0 1px 0 rgba(204, 251, 241, 0.22);
 }
 .widget-c-s02pink {
-  border: 1px solid rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(216, 200, 255, 0.24);
   background:
-    radial-gradient(80% 50% at 50% 106%, rgba(216, 248, 255, 0.78) 0%, rgba(240, 224, 248, 0.32) 45%, transparent 72%),
-    linear-gradient(160deg, #f05ca8 0%, #f94ca5 36%, #ff7ec2 76%, #e7dff6 100%);
-  box-shadow: inset 0 0 18px 2px rgba(255, 232, 248, 0.45);
+    radial-gradient(85% 58% at 92% 70%, rgba(228, 208, 253, 0.24) 0%, transparent 70%),
+    linear-gradient(155deg, #2d254c 0%, #342958 50%, #241e3f 100%);
+  box-shadow: inset 0 1px 0 rgba(235, 226, 255, 0.24);
 }
+:root:not([data-theme='dark']) .widget-c-s02mint {
+  border-color: rgba(148, 224, 212, 0.45);
+  background:
+    radial-gradient(85% 58% at 92% 70%, #d8faf5 0%, rgba(216, 250, 245, 0) 70%),
+    linear-gradient(155deg, #9ce0d7 0%, #a9e5de 48%, #c2efea 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+:root:not([data-theme='dark']) .widget-c-s02pink {
+  border-color: rgba(188, 174, 252, 0.45);
+  background:
+    radial-gradient(85% 58% at 92% 70%, #e4d0fd 0%, rgba(228, 208, 253, 0) 70%),
+    linear-gradient(155deg, #b0a9fa 0%, #b5adfc 48%, #c7bcfc 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+:root:not([data-theme='dark']) .widget-c-s02__eyebrow { color: rgba(255, 255, 255, 0.88); }
+:root:not([data-theme='dark']) .widget-c-s02__title { color: #ffffff; text-shadow: 0 1px 6px rgba(60, 50, 120, 0.14); }
+:root:not([data-theme='dark']) .widget-c-s02__hash { color: rgba(255, 255, 255, 0.9); }
+:root:not([data-theme='dark']) .widget-c-s02__picker .ui-select__trigger {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.95) !important;
+  color: #3f3880 !important;
+}
+:root:not([data-theme='dark']) .widget-c-s02mint .widget-c-s02__picker .ui-select__trigger {
+  color: #145e5b !important;
+}
+:root:not([data-theme='dark']) .widget-c-s02__picker .ui-select__chevron { color: currentColor; }
+:root:not([data-theme='dark']) .widget-c-s02mint__grid i { background: rgba(255, 255, 255, 0.42); }
+:root:not([data-theme='dark']) .widget-c-s02mint__grid i.is-lit { background: #ffffff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.85); }
+:root:not([data-theme='dark']) .widget-c-s02pink__orb i { background: #ffffff; }
 .widget-c-s02__head {
   display: flex;
   align-items: center;
@@ -2407,12 +2598,11 @@
 .widget-c-s02pink__orb {
   display: flex;
   align-items: center;
-  gap: 3px;
-  height: 30px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.26);
-  backdrop-filter: blur(8px);
+  gap: 3.5px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .widget-c-s02pink__orb i {
   width: 3px;
@@ -3347,9 +3537,20 @@
   animation: widget-sel-dash 1.8s linear infinite;
 }
 
-/* 2. Text Encoder (s07): radar ping on cobalt status dot */
-.workflow-node.is-selected .widget-c-s07__dot {
-  animation: widget-sel-ping 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+/* 2. Text Encoder: sequential token pulse + floating Aa glyph */
+.workflow-node.is-selected .widget-c-s07__glyph {
+  animation: widget-sel-float 3s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-c-s07__tokens span {
+  animation: widget-sel-token 1.7s ease-in-out infinite;
+}
+.workflow-node.is-selected .widget-c-s07__tokens span:nth-child(2) { animation-delay: 0.18s; }
+.workflow-node.is-selected .widget-c-s07__tokens span:nth-child(3) { animation-delay: 0.36s; }
+.workflow-node.is-selected .widget-c-s07__tokens span:nth-child(4) { animation-delay: 0.54s; }
+.workflow-node.is-selected .widget-c-s07__tokens span:nth-child(5) { animation-delay: 0.72s; }
+@keyframes widget-sel-token {
+  0%, 100% { background: rgba(15, 23, 42, 0.22); border-color: rgba(255, 255, 255, 0.14); transform: translateY(0); }
+  50% { background: rgba(255, 255, 255, 0.3); border-color: rgba(255, 255, 255, 0.55); transform: translateY(-2px); }
 }
 
 /* 3. ClipProj (s06 Adaptive): floating dot cluster reflow */
