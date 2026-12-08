@@ -411,8 +411,13 @@ export function VideoWidgetNode({
         {showModelRefresh && <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onRefreshModels}>刷新模型状态</button>}
       </form>
 
-      {result && <button type="button" className="workflow-node__result widget-result-card ui-btn ui-btn--secondary ui-btn--sm" onClick={onResult}>
-        <Film size={15} aria-hidden="true" /><span>查看生成的视频</span><ArrowRight size={14} aria-hidden="true" />
+      {result && <button type="button" className="workflow-node__result widget-s13__result" onClick={onResult} aria-label="查看生成的视频">
+        <span className="widget-s13__result-icon" aria-hidden="true"><Film size={16} /></span>
+        <span className="widget-s13__result-copy">
+          <span className="widget-s13__result-title">查看生成的视频</span>
+          <span className="widget-s13__result-meta">{draft.width} × {draft.height} · 点击播放成片</span>
+        </span>
+        <span className="widget-s13__result-go" aria-hidden="true"><ArrowRight size={14} /></span>
       </button>}
     </div>
   </article>

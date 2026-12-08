@@ -62,7 +62,7 @@ export function ImageWidgetNode({
   const effectiveMethod = (wiredSampler?.method ?? 'euler').toUpperCase()
   const progress = useGenerationProgress(run, working, Math.max(8, effectiveSteps * 1.4))
   const ringOffset = RING_C * (1 - progress.ratio)
-  const residencyLabel = draft.weight_storage === 'disk' ? '磁盘流式' : draft.offload_to_cpu ? 'CPU 驻留' : '引擎默认'
+  const residencyLabel = draft.weight_storage === 'disk' ? '磁盘流式' : draft.offload_to_cpu ? 'CPU 驻留' : '自动匹配'
 
   async function uploadRefImage(file: File) {
     if (uploadLock.current) return
@@ -229,9 +229,13 @@ export function ImageWidgetNode({
           <label className="widget-s13__banner-label" htmlFor={node.id + '-residency'}>权重加载方式</label>
           <WorkspaceSelect id={node.id + '-residency'} label="权重加载方式" compact
             value={draft.weight_storage === 'disk' ? 'disk' : draft.offload_to_cpu ? 'cpu' : 'default'}
-            options={[{ value: 'disk', label: '按需从磁盘读取' }, { value: 'cpu', label: '驻留 CPU 内存' }, { value: 'default', label: '引擎默认' }]}
+            options={[{ value: 'default', label: '自动匹配本机硬件（推荐）' }, { value: 'cpu', label: '驻留 CPU 内存' }, { value: 'disk', label: '按需从磁盘读取' }]}
             onChange={(value) => onDraft({ ...draft, weight_storage: value === 'disk' ? 'disk' : undefined, offload_to_cpu: value === 'cpu' })} />
-          {draft.weight_storage === 'disk' && <span className="widget-s13__hint">显存分段预算 2 GiB</span>}
+          <span className="widget-s13__hint">
+            {draft.weight_storage === 'disk' ? '显存分段预算 2 GiB（低内存兜底，速度较慢）'
+              : draft.offload_to_cpu ? '权重常驻系统内存，按层送入 GPU'
+              : '自动检测本机可用显存并匹配最优策略'}
+          </span>
         </div> : <div className="toggle-label widget-s13__banner widget-s13__banner--row">
           <span id={`${node.id}-offload-label`} className="widget-s13__banner-label">权重卸载到 CPU</span>
           <button type="button" className="ui-switch" role="switch" aria-labelledby={`${node.id}-offload-label`}
@@ -245,10 +249,16 @@ export function ImageWidgetNode({
         {issue && <Notice tone="warning">{issue}</Notice>}
       </form>
 
-      {run?.status === 'succeeded' && <button type="button" className="workflow-node__result widget-result-card ui-btn ui-btn--secondary ui-btn--sm"
+      {run?.status === 'succeeded' && <button type="button" className="workflow-node__result widget-s13__result"
         onClick={() => onResult(run)} aria-label="查看生成结果">
-        <img src={runImage(run)} alt="" loading="lazy" decoding="async" draggable={false} />
-        <span>查看生成结果</span><ArrowRight size={14} aria-hidden="true" />
+        <span className="widget-s13__result-thumb">
+          <img src={runImage(run)} alt="" loading="lazy" decoding="async" draggable={false} />
+        </span>
+        <span className="widget-s13__result-copy">
+          <span className="widget-s13__result-title">查看生成结果</span>
+          <span className="widget-s13__result-meta">{draft.width} × {draft.height} · 点击预览大图</span>
+        </span>
+        <span className="widget-s13__result-go" aria-hidden="true"><ArrowRight size={14} /></span>
       </button>}
       {run?.error && <div className="workflow-node__error"><Notice>{run.error}</Notice></div>}
     </div>

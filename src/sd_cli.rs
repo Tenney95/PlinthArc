@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, BufReader},
+    io::{self, BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Instant,
@@ -344,20 +344,27 @@ fn generate_with_model(
     } else if offload_to_cpu {
         command.arg("--offload-to-cpu");
     } else {
-        command.args(["--auto-fit", "on"]);
+        apply_auto_hardware_plan(&mut command, backend, &model);
     }
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .context("cannot start sd-cli generation")?;
-    // Keep stdout available for the JSON report while streaming engine logs.
-    let mut logs = child.stdout.take().expect("engine stdout is piped");
-    let copied = io::copy(&mut logs, &mut io::stderr());
-    drop(logs);
+    // Stream engine logs to stderr while capturing the last [E] error line for the UI.
+    let stdout = child.stdout.take().expect("engine stdout is piped");
+    let stderr = child.stderr.take().expect("engine stderr is piped");
+    let stderr_handle = std::thread::spawn(move || collect_engine_error(stderr));
+    let stdout_err = collect_engine_error(stdout);
+    let stderr_err = stderr_handle.join().ok().flatten();
     let status = child.wait().context("cannot wait for sd-cli")?;
-    ensure!(status.success(), "sd-cli generation failed ({status})");
-    copied.context("cannot write sd-cli diagnostics")?;
+    if !status.success() {
+        if let Some(detail) = stdout_err.or(stderr_err) {
+            anyhow::bail!("sd-cli generation failed: {detail}");
+        }
+        anyhow::bail!("sd-cli generation failed ({status})");
+    }
     let engine_ms = engine_started.elapsed().as_millis();
 
     let staged = staging.path().join("result.png");
@@ -389,6 +396,101 @@ fn generate_with_model(
         engine_ms,
         total_ms: started.elapsed().as_millis(),
     })
+}
+
+fn query_cuda_vram_mib() -> Option<(u64, u64)> {
+    let output = Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=memory.total,memory.free",
+            "--format=csv,noheader,nounits",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let line = text.lines().next()?.trim();
+    let (total_s, free_s) = line.split_once(',')?;
+    let total = total_s.trim().parse::<u64>().ok()?;
+    let free = free_s.trim().parse::<u64>().ok()?;
+    Some((total, free))
+}
+
+fn apply_auto_hardware_plan(command: &mut Command, backend: &str, model: &VerifiedModel) {
+    if backend.eq_ignore_ascii_case("CPU") {
+        command.args(["--auto-fit", "on"]);
+        return;
+    }
+    let file_len = |path: &Path| fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let diffusion_mib = file_len(&model.diffusion_model.path) / (1024 * 1024);
+    let text_encoder_mib = file_len(&model.text_encoder.path) / (1024 * 1024);
+    let max_component_mib = diffusion_mib.max(text_encoder_mib);
+    let is_unquantized = !model
+        .diffusion_model
+        .path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
+
+    // Always enable auto-fit with 1.5 GiB VRAM workspace reserve and VAE tiling
+    // so sd-cli never OOMs during graph allocation on desktop GPUs.
+    command.args(["--auto-fit", "on", "--max-vram", "-1.5", "--vae-tiling"]);
+
+    // When the largest unquantized component (e.g. 11.7 GiB BF16 Z-Image) won't
+    // comfortably fit in free VRAM with workspace headroom, dynamically quantize
+    // weights at load time (q8_0 cuts VRAM/RAM ~47% with virtually no quality loss;
+    // q4_K fits <8 GiB GPUs).
+    let quant_type = match query_cuda_vram_mib() {
+        Some((total_mib, free_mib)) => {
+            if !is_unquantized || free_mib >= max_component_mib.saturating_add(2560) {
+                None
+            } else if total_mib >= 8000 {
+                Some("q8_0")
+            } else {
+                Some("q4_K")
+            }
+        }
+        None => {
+            if is_unquantized && max_component_mib > 8000 {
+                Some("q8_0")
+            } else {
+                None
+            }
+        }
+    };
+    if let Some(qtype) = quant_type {
+        command.args(["--type", qtype]);
+        eprintln!(
+            "[PlinthArc] auto hardware plan: --auto-fit on --max-vram -1.5 --vae-tiling --type {qtype}"
+        );
+    } else {
+        eprintln!("[PlinthArc] auto hardware plan: --auto-fit on --max-vram -1.5 --vae-tiling");
+    }
+}
+
+fn collect_engine_error(reader: impl io::Read) -> Option<String> {
+    let mut first_error: Option<String> = None;
+    let mut buf = BufReader::new(reader);
+    let mut line = String::new();
+    let mut stderr = io::stderr();
+    while let Ok(n) = buf.read_line(&mut line) {
+        if n == 0 {
+            break;
+        }
+        let _ = io::Write::write_all(&mut stderr, line.as_bytes());
+        if first_error.is_none() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("[E]") {
+                let cleaned = rest.split("---").next().unwrap_or(rest).trim();
+                if !cleaned.is_empty() {
+                    first_error = Some(cleaned.to_owned());
+                }
+            }
+        }
+        line.clear();
+    }
+    first_error
 }
 
 fn query_engine(engine: &Path, cwd: &Path, flag: &str) -> Result<String> {
