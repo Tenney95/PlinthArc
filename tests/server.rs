@@ -641,7 +641,7 @@ fn model_setup_guide_endpoints_work_and_enforce_origin() {
     assert_eq!(body["mirrors"][0]["id"], "hf-mirror");
     assert_eq!(body["mirrors"][0]["base_url"], "https://hf-mirror.com");
     assert_eq!(body["mirrors"][0]["recommended_for_cn"], true);
-    assert_eq!(body["packs"].as_array().unwrap().len(), 2);
+    assert_eq!(body["packs"].as_array().unwrap().len(), 3);
 
     // 2. Foreign origin rejected on mutating setup routes
     let target_dir = root.join("my-models");

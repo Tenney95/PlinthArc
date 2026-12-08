@@ -456,6 +456,7 @@ export default function App() {
         setSubmitError(null)
         void runtime.loadSettings()
         void runtime.loadCatalog()
+        void runtime.loadPlugins()
       }}
       onClose={() => setSettingsOpen(false)}
       onSaved={(saved) => { runtime.setSettings(saved); runtime.setSettingsError(''); setSubmitError(null); void runtime.loadCatalog() }} />}

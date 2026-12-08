@@ -15,6 +15,8 @@ pub(crate) struct InstalledPlugin {
     variant: String,
     pub(crate) enabled: bool,
     pub(crate) directory: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) manifest_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -29,8 +31,12 @@ pub(crate) struct PluginView {
 
 impl InstalledPlugin {
     pub(crate) fn verify(directory: &Path) -> Result<Self> {
+        Self::verify_manifest(directory, model::DEFAULT_MANIFEST_FILENAME)
+    }
+
+    pub(crate) fn verify_manifest(directory: &Path, manifest_name: &str) -> Result<Self> {
         let directory = local_folders::existing_directory(directory, "Plugin directory")?;
-        let summary = model::verify_package(&directory)?.summary;
+        let summary = model::verify_manifest_in(&directory, manifest_name)?.summary;
         Ok(Self {
             id: summary.model_digest,
             model_id: summary.model_id,
@@ -38,11 +44,19 @@ impl InstalledPlugin {
             variant: summary.variant,
             enabled: true,
             directory,
+            manifest_name: (manifest_name != model::DEFAULT_MANIFEST_FILENAME)
+                .then(|| manifest_name.to_owned()),
         })
     }
 
+    pub(crate) fn manifest_filename(&self) -> &str {
+        self.manifest_name
+            .as_deref()
+            .unwrap_or(model::DEFAULT_MANIFEST_FILENAME)
+    }
+
     pub(crate) fn check_available(&self) -> Result<()> {
-        model::check_package(&self.directory, &self.id)
+        model::check_manifest_in(&self.directory, self.manifest_filename(), &self.id)
     }
 
     pub(crate) fn view(&self) -> PluginView {

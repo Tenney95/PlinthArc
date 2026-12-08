@@ -1,7 +1,11 @@
 use super::state::{ApiResult, AppError, Core};
-use crate::model_setup::{
-    self, DownloadJobSnapshot, ModelSetupStatus, PACK_Z_IMAGE, RegisterOutcome,
-    StartDownloadRequest,
+use crate::{
+    model,
+    model_setup::{
+        self, DownloadJobSnapshot, ModelSetupStatus, PACK_MINIMAX_H3_IMAGE, PACK_Z_IMAGE,
+        RegisterOutcome, StartDownloadRequest,
+    },
+    plugins::InstalledPlugin,
 };
 use anyhow::Context;
 use axum::{
@@ -11,7 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 pub(super) fn routes() -> Router<Arc<Core>> {
     Router::new()
@@ -74,22 +78,39 @@ async fn init_dir(
     }))
 }
 
+fn persist_registered_outcome(core: &Core, outcome: &RegisterOutcome) -> anyhow::Result<()> {
+    if outcome.pack_id == PACK_Z_IMAGE {
+        let store = core
+            .store
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Arc store lock failed"))?;
+        let mut settings = store.load_settings()?;
+        settings.model_dir = outcome.target_dir.clone();
+        store.save_settings(&settings)?;
+    } else if outcome.pack_id == PACK_MINIMAX_H3_IMAGE
+        && let Some(plugins_mutex) = &core.plugins
+    {
+        let plugin = InstalledPlugin::verify_manifest(
+            Path::new(&outcome.target_dir),
+            model::H3_IMAGE_MANIFEST_FILENAME,
+        )?;
+        let mut registry = plugins_mutex
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Plugin registry lock failed"))?;
+        if !registry.insert(plugin.clone())? {
+            let _ = registry.set_enabled(&plugin.id, true)?;
+        }
+    }
+    Ok(())
+}
+
 async fn start_download(
     State(core): State<Arc<Core>>,
     Json(request): Json<StartDownloadRequest>,
 ) -> ApiResult<(StatusCode, Json<DownloadJobSnapshot>)> {
     let core_for_cb = Arc::clone(&core);
     let on_registered = Arc::new(move |outcome: &RegisterOutcome| {
-        if outcome.pack_id == PACK_Z_IMAGE {
-            let store = core_for_cb
-                .store
-                .lock()
-                .map_err(|_| anyhow::anyhow!("Arc store lock failed"))?;
-            let mut settings = store.load_settings()?;
-            settings.model_dir = outcome.target_dir.clone();
-            store.save_settings(&settings)?;
-        }
-        Ok(())
+        persist_registered_outcome(&core_for_cb, outcome)
     });
 
     let snapshot = core
@@ -127,12 +148,7 @@ async fn register_model(
         let outcome =
             model_setup::register_pack(&core.data_dir, &request.pack_id, &request.target_dir)
                 .map_err(AppError::bad)?;
-        if outcome.pack_id == PACK_Z_IMAGE {
-            let store = core.lock_store()?;
-            let mut settings = store.load_settings()?;
-            settings.model_dir = outcome.target_dir.clone();
-            store.save_settings(&settings)?;
-        }
+        persist_registered_outcome(&core, &outcome)?;
         Ok(outcome)
     })
     .await

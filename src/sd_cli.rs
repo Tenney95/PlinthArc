@@ -75,8 +75,8 @@ impl Generation {
         );
         for size in [self.width, self.height] {
             ensure!(
-                (64..=2048).contains(&size) && size % 32 == 0,
-                "width and height must be multiples of 32 between 64 and 2048"
+                (64..=4096).contains(&size) && size % 32 == 0,
+                "width and height must be multiples of 32 between 64 and 4096"
             );
         }
         ensure!(
@@ -97,7 +97,8 @@ pub struct Report {
     force_cpu_offload: bool,
     generation: Generation,
     cfg: u32,
-    flow_shift: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flow_shift: Option<u32>,
     sampler: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     wiring: Option<model::Wiring>,
@@ -162,7 +163,7 @@ pub(crate) fn generate_with_plugin(
     request: Generation,
 ) -> Result<Report> {
     let started = Instant::now();
-    let model = model::verify_package(&plugin.directory)?;
+    let model = model::verify_manifest_in(&plugin.directory, plugin.manifest_filename())?;
     ensure!(
         model.summary.model_digest == plugin.id,
         "the installed plugin's model manifest has changed"
@@ -235,6 +236,7 @@ fn generate_with_model(
     let preflight_ms = started.elapsed().as_millis();
 
     let engine_started = Instant::now();
+    let flow_shift = (model.summary.pipeline_id != model::H3_IMAGE_PIPELINE_ID).then_some(FLOW_SHIFT);
     let mut command = Command::new(&engine);
     command
         .current_dir(staging.path())
@@ -259,9 +261,11 @@ fn generate_with_model(
             SCHEDULER,
             "--rng",
             RNG,
-        ])
-        .arg("--flow-shift")
-        .arg(FLOW_SHIFT.to_string())
+        ]);
+    if let Some(shift) = flow_shift {
+        command.arg("--flow-shift").arg(shift.to_string());
+    }
+    command
         .arg("--cfg-scale")
         .arg(CFG.to_string())
         .arg("--width")
@@ -327,7 +331,7 @@ fn generate_with_model(
         force_cpu_offload: offload_to_cpu,
         generation: request,
         cfg: CFG,
-        flow_shift: FLOW_SHIFT,
+        flow_shift,
         sampler: sampler.to_owned(),
         wiring,
         memory,

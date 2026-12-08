@@ -8,8 +8,12 @@ use std::{
     path::{Component as PathComponent, Path, PathBuf},
 };
 
-const MODEL_ID: &str = "Tongyi-MAI/Z-Image-Turbo";
+pub const Z_IMAGE_MODEL_ID: &str = "Tongyi-MAI/Z-Image-Turbo";
 pub(crate) const PIPELINE_ID: &str = "z-image-turbo";
+pub const H3_IMAGE_MODEL_ID: &str = "MiniMaxAI/MiniMax-H3-Image";
+pub(crate) const H3_IMAGE_PIPELINE_ID: &str = "minimax-h3-image";
+pub(crate) const DEFAULT_MANIFEST_FILENAME: &str = "model.json";
+pub(crate) const H3_IMAGE_MANIFEST_FILENAME: &str = "minimax-h3-image.model.json";
 pub const OPERATION: &str = "image.text_to_image@1";
 const ROLES: [Role; 3] = [Role::DiffusionModel, Role::TextEncoder, Role::Vae];
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
@@ -86,6 +90,8 @@ pub struct ModelSummary {
     pub model_id: String,
     pub revision: String,
     pub variant: String,
+    #[serde(skip_serializing)]
+    pub(crate) pipeline_id: String,
     pub model_digest: String,
     components: Vec<Component>,
 }
@@ -208,10 +214,37 @@ pub fn create(
     vae: PathBuf,
     sources: Vec<Source>,
 ) -> Result<PathBuf> {
+    create_for_pipeline(
+        root,
+        DEFAULT_MANIFEST_FILENAME,
+        Z_IMAGE_MODEL_ID,
+        PIPELINE_ID,
+        revision,
+        variant,
+        diffusion_model,
+        text_encoder,
+        vae,
+        sources,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn create_for_pipeline(
+    root: &Path,
+    manifest_filename: &str,
+    model_id: &str,
+    pipeline_id: &str,
+    revision: String,
+    variant: String,
+    diffusion_model: PathBuf,
+    text_encoder: PathBuf,
+    vae: PathBuf,
+    sources: Vec<Source>,
+) -> Result<PathBuf> {
     let root = root
         .canonicalize()
         .context("cannot open model package directory")?;
-    let destination = root.join("model.json");
+    let destination = root.join(manifest_filename);
     ensure_absent(&destination)?;
     let components = ROLES
         .into_iter()
@@ -251,11 +284,11 @@ pub fn create(
         .collect::<Result<Vec<_>>>()?;
     let manifest = Manifest {
         schema_version: "0.1".to_owned(),
-        model_id: MODEL_ID.to_owned(),
+        model_id: model_id.to_owned(),
         revision,
         variant,
         pipeline: Pipeline {
-            id: PIPELINE_ID.to_owned(),
+            id: pipeline_id.to_owned(),
             version: 1,
         },
         components,
@@ -288,6 +321,7 @@ impl Manifest {
             model_id: self.model_id,
             revision: self.revision,
             variant: self.variant,
+            pipeline_id: self.pipeline.id,
             model_digest,
             components: self.components,
         }
@@ -295,12 +329,23 @@ impl Manifest {
 }
 
 pub(crate) fn verify_package(directory: &Path) -> Result<VerifiedModel> {
-    verify_model(&directory.join("model.json"), Some(directory))
+    verify_manifest_in(directory, DEFAULT_MANIFEST_FILENAME)
+}
+
+pub(crate) fn verify_manifest_in(directory: &Path, filename: &str) -> Result<VerifiedModel> {
+    verify_model(&directory.join(filename), Some(directory))
 }
 
 pub(crate) fn check_package(directory: &Path, expected_digest: &str) -> Result<()> {
-    let (path, manifest, model_digest) =
-        read_manifest(&directory.join("model.json"), Some(directory))?;
+    check_manifest_in(directory, DEFAULT_MANIFEST_FILENAME, expected_digest)
+}
+
+pub(crate) fn check_manifest_in(
+    directory: &Path,
+    filename: &str,
+    expected_digest: &str,
+) -> Result<()> {
+    let (path, manifest, model_digest) = read_manifest(&directory.join(filename), Some(directory))?;
     ensure!(
         model_digest == expected_digest,
         "model manifest has changed"
@@ -395,13 +440,13 @@ fn validate_manifest(manifest: &Manifest) -> Result<()> {
         manifest.schema_version == "0.1",
         "unsupported model schema version"
     );
-    ensure!(
-        manifest.model_id == MODEL_ID,
-        "this pilot supports only {MODEL_ID}"
+    let supported_identity = matches!(
+        (manifest.model_id.as_str(), manifest.pipeline.id.as_str()),
+        (Z_IMAGE_MODEL_ID, PIPELINE_ID) | (H3_IMAGE_MODEL_ID, H3_IMAGE_PIPELINE_ID)
     );
     ensure!(
-        manifest.pipeline.id == PIPELINE_ID && manifest.pipeline.version == 1,
-        "unsupported pipeline"
+        supported_identity && manifest.pipeline.version == 1,
+        "unsupported model_id or pipeline (expected {Z_IMAGE_MODEL_ID} or {H3_IMAGE_MODEL_ID})"
     );
     ensure!(
         manifest.operations == [OPERATION],

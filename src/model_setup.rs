@@ -1,4 +1,4 @@
-use crate::{h3_model, local_folders, model};
+use crate::{h3_model, local_folders, model, plugins};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,6 +14,7 @@ use std::{
 };
 
 pub const PACK_Z_IMAGE: &str = "z-image-turbo";
+pub const PACK_MINIMAX_H3_IMAGE: &str = "minimax-h3-image";
 pub const PACK_MINIMAX_H3: &str = "minimax-h3";
 
 pub const MIRROR_HF_MIRROR: &str = "hf-mirror";
@@ -167,7 +168,42 @@ const MINIMAX_H3_COMPONENTS: [ComponentSpec; 5] = [
     },
 ];
 
-pub const PACKS: [PackSpec; 2] = [
+const MINIMAX_H3_IMAGE_REVISION: &str = "a70325ac34ca5c0c83df578bb5e02237460c1d8d";
+
+const MINIMAX_H3_IMAGE_COMPONENTS: [ComponentSpec; 3] = [
+    ComponentSpec {
+        role: "diffusion_model",
+        label: "H3 Image 扩散模型 (INT8 ConvRot)",
+        relative_path: "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+        expected_bytes: 20_979_314_802,
+        repo: "Comfy-Org/MiniMax-H3-Image",
+        revision: MINIMAX_H3_IMAGE_REVISION,
+        remote_path: "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+        license: "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE",
+    },
+    ComponentSpec {
+        role: "text_encoder",
+        label: "文本编码器 (Qwen3-VL 32B INT8)",
+        relative_path: "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        expected_bytes: 27_141_342_152,
+        repo: "Comfy-Org/MiniMax-H3-Image",
+        revision: MINIMAX_H3_IMAGE_REVISION,
+        remote_path: "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        license: "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE",
+    },
+    ComponentSpec {
+        role: "vae",
+        label: "图像 VAE (FP16)",
+        relative_path: "vae/minimax_h3_image_vae_fp16.safetensors",
+        expected_bytes: 1_168_505_312,
+        repo: "Comfy-Org/MiniMax-H3-Image",
+        revision: MINIMAX_H3_IMAGE_REVISION,
+        remote_path: "vae/minimax_h3_image_vae_fp16.safetensors",
+        license: "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE",
+    },
+];
+
+pub const PACKS: [PackSpec; 3] = [
     PackSpec {
         id: PACK_Z_IMAGE,
         name: "Z-Image-Turbo",
@@ -175,6 +211,14 @@ pub const PACKS: [PackSpec; 2] = [
         description: "轻量高速图像生成模型，包含扩散权重、Qwen3-4B 文本编码器与 FLUX VAE。",
         subdirs: &["diffusion_models", "text_encoders", "vae", "loras"],
         components: &Z_IMAGE_COMPONENTS,
+    },
+    PackSpec {
+        id: PACK_MINIMAX_H3_IMAGE,
+        name: "MiniMax-H3-Image",
+        subtitle: "高分辨率文生图模型包",
+        description: "6 步原生高分辨率文生图模型（最高 4096×4096），兼容已有 ComfyUI 模型目录结构。",
+        subdirs: &["diffusion_models", "text_encoders", "vae"],
+        components: &MINIMAX_H3_IMAGE_COMPONENTS,
     },
     PackSpec {
         id: PACK_MINIMAX_H3,
@@ -427,6 +471,29 @@ pub fn inspect_status(
                             == fs::canonicalize(target_path).ok();
                     (manifest_exists, manifest_ok && dir_matches)
                 }
+                PACK_MINIMAX_H3_IMAGE => {
+                    let manifest_path = target_path.join(model::H3_IMAGE_MANIFEST_FILENAME);
+                    let manifest_exists = manifest_path.is_file();
+                    let summary = manifest_exists
+                        .then(|| model::manifest_summary(&manifest_path).ok())
+                        .flatten()
+                        .filter(|s| {
+                            s.pipeline_id == model::H3_IMAGE_PIPELINE_ID
+                                && model::check_manifest_in(
+                                    target_path,
+                                    model::H3_IMAGE_MANIFEST_FILENAME,
+                                    &s.model_digest,
+                                )
+                                .is_ok()
+                        });
+                    let plugin_registered = summary.as_ref().is_some_and(|s| {
+                        plugins::Registry::open(data_dir)
+                            .ok()
+                            .and_then(|reg| reg.get(&s.model_digest).cloned())
+                            .is_some_and(|entry| entry.enabled && entry.check_available().is_ok())
+                    });
+                    (manifest_exists, plugin_registered)
+                }
                 PACK_MINIMAX_H3 => (h3_registered, h3_registered),
                 _ => (false, false),
             };
@@ -510,6 +577,52 @@ pub fn register_pack(data_dir: &Path, pack_id: &str, target_dir: &str) -> Result
             };
             Ok(RegisterOutcome {
                 pack_id: PACK_Z_IMAGE.to_owned(),
+                target_dir: root.display().to_string(),
+                model_digest: verified.summary.model_digest,
+            })
+        }
+        PACK_MINIMAX_H3_IMAGE => {
+            let manifest_path = root.join(model::H3_IMAGE_MANIFEST_FILENAME);
+            let verified = if manifest_path.is_file() {
+                model::verify_manifest_in(&root, model::H3_IMAGE_MANIFEST_FILENAME).context(
+                    "Existing minimax-h3-image.model.json failed verification; check component files or remove stale manifest and retry",
+                )?
+            } else {
+                let pack = find_pack(PACK_MINIMAX_H3_IMAGE)?;
+                for component in pack.components {
+                    let file_path = root.join(component.relative_path);
+                    ensure!(
+                        file_path.is_file(),
+                        "Missing component {} ({})",
+                        component.label,
+                        component.relative_path
+                    );
+                }
+                let sources: Vec<model::Source> = pack
+                    .components
+                    .iter()
+                    .map(|component| model::Source {
+                        url: component.tree_url("https://huggingface.co"),
+                        license: component.license.to_owned(),
+                        component_ids: vec![component.role.to_owned()],
+                    })
+                    .collect();
+                let manifest = model::create_for_pipeline(
+                    &root,
+                    model::H3_IMAGE_MANIFEST_FILENAME,
+                    model::H3_IMAGE_MODEL_ID,
+                    model::H3_IMAGE_PIPELINE_ID,
+                    MINIMAX_H3_IMAGE_REVISION.to_owned(),
+                    "int8-convrot".to_owned(),
+                    PathBuf::from(MINIMAX_H3_IMAGE_COMPONENTS[0].relative_path),
+                    PathBuf::from(MINIMAX_H3_IMAGE_COMPONENTS[1].relative_path),
+                    PathBuf::from(MINIMAX_H3_IMAGE_COMPONENTS[2].relative_path),
+                    sources,
+                )?;
+                model::verify(&manifest)?
+            };
+            Ok(RegisterOutcome {
+                pack_id: PACK_MINIMAX_H3_IMAGE.to_owned(),
                 target_dir: root.display().to_string(),
                 model_digest: verified.summary.model_digest,
             })
@@ -1092,12 +1205,51 @@ mod tests {
         .unwrap();
 
         let status = inspect_status(&data_dir, "", Some(&created.display().to_string()), None);
-        assert_eq!(status.packs.len(), 2);
+        assert_eq!(status.packs.len(), 3);
         let z = &status.packs[0];
         assert_eq!(z.id, PACK_Z_IMAGE);
         assert_eq!(z.components[0].status, "size_mismatch");
         assert_eq!(z.components[1].status, "missing");
         assert_eq!(z.components[2].status, "partial");
         assert_eq!(z.components[2].partial_bytes, 4096);
+        let h3_img = &status.packs[1];
+        assert_eq!(h3_img.id, PACK_MINIMAX_H3_IMAGE);
+        assert_eq!(h3_img.components.len(), 3);
+    }
+
+    #[test]
+    fn register_minimax_h3_image_creates_separate_manifest_and_verifies_as_plugin() {
+        let temp = tempfile::tempdir().unwrap();
+        let data_dir = temp.path().join("data");
+        fs::create_dir_all(&data_dir).unwrap();
+        let model_dir = init_pack_directories(
+            &temp.path().join("models").display().to_string(),
+            Some(PACK_MINIMAX_H3_IMAGE),
+        )
+        .unwrap();
+
+        // Valid minimal safetensors header: 8-byte little-endian JSON length (2) + "{}"
+        let mut sft = Vec::new();
+        sft.extend_from_slice(&2u64.to_le_bytes());
+        sft.extend_from_slice(b"{}");
+        for component in MINIMAX_H3_IMAGE_COMPONENTS {
+            fs::write(model_dir.join(component.relative_path), &sft).unwrap();
+        }
+
+        let outcome = register_pack(
+            &data_dir,
+            PACK_MINIMAX_H3_IMAGE,
+            &model_dir.display().to_string(),
+        )
+        .unwrap();
+        assert_eq!(outcome.pack_id, PACK_MINIMAX_H3_IMAGE);
+        assert!(model_dir.join(model::H3_IMAGE_MANIFEST_FILENAME).is_file());
+        assert!(!model_dir.join(model::DEFAULT_MANIFEST_FILENAME).exists());
+
+        let plugin =
+            plugins::InstalledPlugin::verify_manifest(&model_dir, model::H3_IMAGE_MANIFEST_FILENAME)
+                .unwrap();
+        assert_eq!(plugin.id, outcome.model_digest);
+        assert!(plugin.check_available().is_ok());
     }
 }

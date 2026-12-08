@@ -7,8 +7,8 @@ import type { Draft, ImageNode } from '../workflow'
 import { useGenerationProgress } from './useGenerationProgress'
 
 const numberFields = [
-  ['width', 'WIDTH', '宽度', 64, 2048, 32],
-  ['height', 'HEIGHT', '高度', 64, 2048, 32],
+  ['width', 'WIDTH', '宽度', 64, 4096, 32],
+  ['height', 'HEIGHT', '高度', 64, 4096, 32],
   ['steps', 'STEPS', '步数', 1, 50, 1],
   ['seed', 'SEED', '种子', 0, 4294967295, 1],
 ] as const
@@ -67,7 +67,7 @@ export function ImageWidgetNode({
     {/* S13 Good Evening Header */}
     <header className="widget-s13__header" data-workflow-drag-handle>
       <div className="widget-s13__greeting">
-        <span className="widget-s13__eyebrow">Z-Image Studio,</span>
+        <span className="widget-s13__eyebrow">Image Studio,</span>
         <h2 className="widget-s13__title">图像生成</h2>
       </div>
       <div className="widget-s13__header-right">

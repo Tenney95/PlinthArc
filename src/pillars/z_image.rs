@@ -105,7 +105,7 @@ impl Pillar for ZImagePillar {
             return Ok(vec![CatalogEntry {
                 model_digest: summary.model_digest.clone(),
                 model_id: summary.model_id.clone(),
-                profile_id: model::PIPELINE_ID.to_owned(),
+                profile_id: summary.pipeline_id.clone(),
                 components: summary.digests(),
                 component_names: summary
                     .component_names()
