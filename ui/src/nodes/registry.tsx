@@ -41,6 +41,9 @@ export type NodeRenderContext = {
   onPatchComponent(nodeId: string, patch: { digest?: string }): void
   onPatchSampler(nodeId: string, patch: { method?: SamplerNode['method']; steps?: string; seed?: string }): void
   onToggleGroup(groupId: string): void
+  onRenameGroup(groupId: string, name: string): void
+  onSetGroupColor(groupId: string, color: string): void
+  onUngroup(groupId: string): void
   onUpdateImage(nodeId: string, draft: Draft): void
   onUpdateVideo(nodeId: string, draft: Partial<VideoDraft>): void
   onSubmit(event: FormEvent<HTMLFormElement>, node: ImageNode | VideoNode): void
@@ -108,8 +111,12 @@ export const nodeRegistry: NodeRegistryMap = {
         name={node.name}
         count={members.length}
         collapsed={node.collapsed}
+        color={node.color}
         memberKinds={members.map((m) => m.kind)}
         onExpand={() => ctx.onToggleGroup(node.id)}
+        onRename={(nextName) => ctx.onRenameGroup(node.id, nextName)}
+        onChangeColor={(nextColor) => ctx.onSetGroupColor(node.id, nextColor)}
+        onUngroup={() => ctx.onUngroup(node.id)}
         onRun={target ? () => ctx.onRunNode(target) : undefined}
         busy={!!target && !ctx.allowed(target)}
         issue={node.collapsed ? issue || undefined : undefined}

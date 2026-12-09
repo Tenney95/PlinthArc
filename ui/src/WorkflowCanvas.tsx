@@ -1,11 +1,22 @@
 import { fitCamera, zoomAt, type Camera, type GpuCanvas as CanvasInstance } from 'gpucanvas'
 import { CanvasNode, GpuCanvas } from 'gpucanvas/react'
-import { Copy, EyeOff, Lock, LockOpen, Minus, Plus, Scan, Trash2 } from 'lucide-react'
+import { Copy, EyeOff, Group, LayoutGrid, Lock, LockOpen, Minus, Plus, Scan, Trash2, Ungroup } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { WorkflowContextMenu } from './WorkflowContextMenu'
+import { WorkflowMultiSelectToolbar } from './WorkflowMultiSelectToolbar'
 import { WorkflowNodeOptions } from './WorkflowNodeOptions'
 import { WorkspaceSelect } from './WorkspaceSelect'
 import { WorkflowLibrary, type WorkflowLibraryActions } from './WorkflowLibrary'
+import {
+  alignNodePositions,
+  arrangeNodePositions,
+  distributeNodePositions,
+  groupFrameBounds,
+  normalizeRect,
+  rectIntersects,
+  type AlignMode,
+  type DistributeAxis,
+} from './workflowLayout'
 import type { WorkflowKind } from './workflow'
 import './WorkflowCanvas.css'
 
@@ -20,6 +31,9 @@ export type WorkflowPort = { id: string; type: string; label?: string }
 export type WorkflowCanvasNode = Box & {
   id: string
   kind: string
+  groupId?: string
+  collapsed?: boolean
+  color?: string
   positionLocked?: boolean
   inputs?: readonly WorkflowPort[]
   outputs?: readonly WorkflowPort[]
@@ -34,6 +48,11 @@ type Props<T extends WorkflowCanvasNode> = {
   selectedId: string | null
   onSelect: (id: string | null) => void
   onMove: (id: string, position: Point) => void
+  onMoveNodes?: (positions: ReadonlyMap<string, Point>) => void
+  onGroupSelected?: (ids: readonly string[]) => void
+  onUngroupSelected?: (ids: readonly string[]) => void
+  onCopyNodes?: (ids: readonly string[]) => void
+  onDeleteNodes?: (ids: readonly string[]) => void
   onAddNode: (kind: WorkflowKind, position: Point) => void
   onCopyNode: (node: T) => void
   onTogglePositionLock: (id: string) => void
@@ -213,7 +232,9 @@ function inMap(box: Box, frame: MapFrame): Box {
 }
 
 export function WorkflowCanvas<T extends WorkflowCanvasNode>({
-  nodes, edges, renderNode, selectedId, onSelect, onMove, onAddNode, onCopyNode, onTogglePositionLock,
+  nodes, edges, renderNode, selectedId, onSelect, onMove, onMoveNodes,
+  onGroupSelected, onUngroupSelected, onCopyNodes, onDeleteNodes,
+  onAddNode, onCopyNode, onTogglePositionLock,
   onDeleteNode, canDeleteNode, onConnect, onRemoveEdge, onViewportChange, library, empty,
 }: Props<T>) {
   const edgeHitClip = useId()
@@ -236,7 +257,8 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
   const [display, setDisplay] = useState(readDisplay)
   const [usesGpu, setUsesGpu] = useState(false)
   const [size, setSize] = useState({ width: 1, height: 1 })
-  const [moving, setMoving] = useState<{ id: string; point: Point } | null>(null)
+  const [moving, setMoving] = useState<ReadonlyMap<string, Point> | null>(null)
+  const [marquee, setMarquee] = useState<{ start: Point; current: Point } | null>(null)
   const [armed, setArmed] = useState<{ endpoint: WorkflowEndpoint; direction: Direction } | null>(null)
   const [wire, setWire] = useState<{ endpoint: WorkflowEndpoint; direction: Direction; point: Point } | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
@@ -292,15 +314,32 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     }
   }
 
-  const displayedNodes = nodes.map((node) => {
-    const pos = moving?.id === node.id ? moving.point : null
+  const baseDisplayedNodes = nodes.map((node) => {
+    const pos = moving?.get(node.id)
     const measured = measuredHeights[node.id]
-    const height = measured ? (node.kind === 'group' ? Math.max(node.height, measured) : measured) : node.height
+    const isExpandedGroup = node.kind === 'group' && node.collapsed === false
+    const height = isExpandedGroup
+      ? node.height
+      : measured
+        ? (node.kind === 'group' ? Math.max(node.height, measured) : measured)
+        : node.height
     return pos ? { ...node, ...pos, height } : height !== node.height ? { ...node, height } : node
   })
+  const displayedNodes = baseDisplayedNodes.map((node) => {
+    if (node.kind !== 'group' || node.collapsed !== false) return node
+    const members = baseDisplayedNodes.filter((m) => m.groupId === node.id)
+    const frame = groupFrameBounds(members)
+    return frame ? { ...node, ...frame } : node
+  })
+  const solidNodes = displayedNodes.filter((node) => !(node.kind === 'group' && node.collapsed === false))
   const selected = !selectedId ? [] : multiSelection.includes(selectedId)
     ? multiSelection.filter((id) => nodes.some((node) => node.id === id))
     : nodes.some((node) => node.id === selectedId) ? [selectedId] : []
+  const selectedNodesList = selected
+    .map((id) => displayedNodes.find((n) => n.id === id))
+    .filter((n): n is T => Boolean(n))
+  const selectionHasGroup = selectedNodesList.some((n) => n.kind === 'group' || Boolean(n.groupId))
+  const canDeleteSelected = selectedNodesList.length > 0 && selectedNodesList.some((n) => canDeleteNode(n))
   const ports = displayedNodes.flatMap((node) => [
     ...node.inputs?.map((port, index) => ({ port, index, direction: 'input' as const })) ?? [],
     ...node.outputs?.map((port, index) => ({ port, index, direction: 'output' as const })) ?? [],
@@ -473,14 +512,114 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     writeTimer.current = window.setTimeout(() => writeCanvasSetting(CAMERA_KEY, next), 180)
   }
 
+  function commitMovePositions(positions: ReadonlyMap<string, Point>) {
+    if (!positions.size) return
+    if (onMoveNodes) {
+      onMoveNodes(positions)
+      return
+    }
+    for (const [id, point] of positions) onMove(id, point)
+  }
+
+  function applySelection(nextIds: readonly string[]) {
+    const unique = [...new Set(nextIds)].filter((id) => nodes.some((n) => n.id === id))
+    setSelectedEdge(null)
+    if (unique.length >= 2) {
+      setMultiSelection(unique)
+      onSelect(unique.at(-1) ?? null)
+    } else if (unique.length === 1) {
+      setMultiSelection([])
+      onSelect(unique[0])
+    } else {
+      setMultiSelection([])
+      onSelect(null)
+    }
+  }
+
+  function selectAllNodes() {
+    applySelection(solidNodes.map((n) => n.id))
+  }
+
+  function alignSelected(mode: AlignMode) {
+    const positions = alignNodePositions(displayedNodes, selected, mode)
+    commitMovePositions(positions)
+  }
+
+  function distributeSelected(axis: DistributeAxis) {
+    const positions = distributeNodePositions(displayedNodes, selected, axis)
+    commitMovePositions(positions)
+  }
+
+  function arrangeNodes(targetIds?: readonly string[]) {
+    const positions = arrangeNodePositions(displayedNodes, edges, targetIds)
+    commitMovePositions(positions)
+  }
+
+  function toggleGroupOnSelection() {
+    if (!selected.length) return
+    if (selectionHasGroup) {
+      onUngroupSelected?.(selected)
+      return
+    }
+    if (selected.length >= 2) {
+      onGroupSelected?.(selected)
+    }
+  }
+
+  function copySelectedNodes() {
+    if (!selected.length) return
+    if (onCopyNodes) {
+      onCopyNodes(selected)
+      return
+    }
+    const single = nodes.find((n) => n.id === selected[0])
+    if (single) onCopyNode(single)
+  }
+
+  function deleteSelectedNodes() {
+    const deletable = selectedNodesList.filter((n) => canDeleteNode(n))
+    if (!deletable.length) return
+    if (onDeleteNodes) {
+      onDeleteNodes(deletable.map((n) => n.id))
+    } else {
+      for (const node of deletable) onDeleteNode(node)
+    }
+    setMultiSelection([])
+    onSelect(null)
+  }
+
   function startHandPan(event: PointerEvent<HTMLDivElement>) {
     const target = event.target
     if (!(target instanceof Element) || !event.currentTarget.contains(target)
       || !event.isPrimary || event.pointerType === 'touch') return
     suppressCanvasClick.current = false
+    const isBlankSurface = target.matches('[data-gpucanvas-surface]')
+      || !target.closest('.workflow-node, .workflow-edge__hit, .workflow-port')
+
     if (event.button !== 1 && (event.button !== 0 || !spaceHeld.current)) {
-      // Keep ordinary clicks for selection without starting the library's background drag.
-      if (event.button === 0 && target.matches('[data-gpucanvas-surface]')) event.stopPropagation()
+      // Left-drag on blank canvas draws a marquee box selection instead of gpucanvas background drag.
+      if (event.button === 0 && isBlankSurface && !pointerSession.current) {
+        if (target.matches('[data-gpucanvas-surface]')) event.stopPropagation()
+        const startWorld = worldAt(event)
+        if (!startWorld) return
+        const additive = event.shiftKey || event.ctrlKey || event.metaKey
+        const baseSelection = additive ? [...selected] : []
+        const snapshotNodes = solidNodes
+        trackPointer(event, (move) => {
+          const currentWorld = worldAt(move)
+          if (!currentWorld) return
+          setMarquee({ start: startWorld, current: currentWorld })
+          const box = normalizeRect(startWorld, currentWorld)
+          const hitIds = snapshotNodes.filter((n) => rectIntersects(box, n)).map((n) => n.id)
+          applySelection(additive ? [...baseSelection, ...hitIds] : hitIds)
+        }, (_end, moved) => {
+          setMarquee(null)
+          if (moved) {
+            suppressCanvasClick.current = true
+            stage.current?.focus({ preventScroll: true })
+          }
+        })
+      }
       return
     }
     const instance = canvas.current
@@ -583,10 +722,9 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
 
   function chooseNode(node: WorkflowCanvasNode, toggle = false) {
     setSelectedEdge(null)
-    if (toggle && library) {
+    if (toggle) {
       const next = selected.includes(node.id) ? selected.filter((id) => id !== node.id) : [...selected, node.id]
-      setMultiSelection(next)
-      onSelect(next.at(-1) ?? null)
+      applySelection(next)
     } else {
       setMultiSelection([])
       onSelect(node.id)
@@ -647,27 +785,62 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     if (event.button !== 0 || !event.isPrimary) return
     const target = event.target as Element
     if (target.closest('.workflow-port')) return
-    if (event.shiftKey && library && !target.closest('button, input, textarea, select')) {
+    const toggleKey = event.shiftKey || event.ctrlKey || event.metaKey
+    if (toggleKey && !target.closest('button, input, textarea, select, [contenteditable]')) {
       event.preventDefault()
       chooseNode(node, true)
       event.currentTarget.focus({ preventScroll: true })
       return
     }
-    chooseNode(node)
+    const alreadyMultiSelected = selected.length >= 2 && selected.includes(node.id)
+    if (!alreadyMultiSelected) chooseNode(node)
     const control = target.closest('button, input, select, textarea, a, label, [contenteditable], [data-workflow-interactive]')
     if (control && !target.closest('[data-workflow-drag-handle]')) return
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
-    if (node.positionLocked) return
+
+    // Determine all nodes to drag together (multi-selection or single node + expanded group members)
+    const dragBaseIds = alreadyMultiSelected ? selected : [node.id]
+    const dragIdSet = new Set<string>()
+    for (const id of dragBaseIds) {
+      const item = displayedNodes.find((n) => n.id === id)
+      if (!item || item.positionLocked) continue
+      dragIdSet.add(item.id)
+      if (item.kind === 'group') {
+        for (const member of displayedNodes) {
+          if (member.groupId === item.id && !member.positionLocked) dragIdSet.add(member.id)
+        }
+      }
+    }
+    if (!dragIdSet.size) return
+
     const start = worldAt(event)
     if (!start) return
-    const position = (point: Point) => ({ x: node.x + point.x - start.x, y: node.y + point.y - start.y })
+    const origins = new Map<string, Point>()
+    for (const id of dragIdSet) {
+      const item = displayedNodes.find((n) => n.id === id)
+      if (item) origins.set(id, { x: item.x, y: item.y })
+    }
+    const computePositions = (point: Point) => {
+      const dx = point.x - start.x
+      const dy = point.y - start.y
+      const next = new Map<string, Point>()
+      for (const [id, originPos] of origins) {
+        next.set(id, { x: originPos.x + dx, y: originPos.y + dy })
+      }
+      return next
+    }
     trackPointer(event, (move) => {
       const point = worldAt(move)
-      if (point) setMoving({ id: node.id, point: position(point) })
+      if (point) setMoving(computePositions(point))
     }, (end, moved) => {
-      const point = moved && worldAt(end)
-      if (point) onMove(node.id, position(point))
+      if (moved) {
+        const point = worldAt(end)
+        if (point) commitMovePositions(computePositions(point))
+      } else if (alreadyMultiSelected) {
+        // Clicking without dragging on a node inside a multi-selection collapses selection to that node
+        chooseNode(node)
+      }
       setMoving(null)
     })
   }
@@ -677,10 +850,16 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     const direction = arrowDirection(event.key)
     if (direction) {
       event.preventDefault()
-      if (node.positionLocked) return
       const distance = event.shiftKey ? 36 : 12
-      chooseNode(node)
-      onMove(node.id, { x: node.x + direction.x * distance, y: node.y + direction.y * distance })
+      const targets = selected.includes(node.id) ? selected : [node.id]
+      if (!selected.includes(node.id)) chooseNode(node)
+      const positions = new Map<string, Point>()
+      for (const id of targets) {
+        const item = displayedNodes.find((n) => n.id === id)
+        if (!item || item.positionLocked) continue
+        positions.set(id, { x: item.x + direction.x * distance, y: item.y + direction.y * distance })
+      }
+      commitMovePositions(positions)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       chooseNode(node, event.shiftKey)
@@ -797,11 +976,44 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
     setFrozenMap(null)
   }
 
+  const marqueeScreen = marquee ? (() => {
+    const box = normalizeRect(marquee.start, marquee.current)
+    return {
+      left: (box.x - camera.x) * camera.zoom,
+      top: (box.y - camera.y) * camera.zoom,
+      width: box.width * camera.zoom,
+      height: box.height * camera.zoom,
+    }
+  })() : null
+
   return (
     <section className="workflow-canvas" aria-label="工作流画布" onKeyDown={(event) => {
-      if (event.key === 'Escape' && (armed || selectedEdge)) {
-        setArmed(null)
-        setSelectedEdge(null)
+      const inEditable = event.target instanceof Element
+        && Boolean(event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+      if (event.key === 'Escape') {
+        if (armed || selectedEdge || selected.length > 0) {
+          setArmed(null)
+          setSelectedEdge(null)
+          setMultiSelection([])
+          onSelect(null)
+        }
+        return
+      }
+      if (inEditable) return
+      const mod = event.ctrlKey || event.metaKey
+      if (mod && event.key.toLowerCase() === 'a') {
+        event.preventDefault()
+        selectAllNodes()
+        return
+      }
+      if (mod && event.key.toLowerCase() === 'g') {
+        event.preventDefault()
+        toggleGroupOnSelection()
+        return
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selected.length > 0) {
+        event.preventDefault()
+        deleteSelectedNodes()
       }
     }}>
       <div className={`workflow-canvas__stage${panning ? ' is-panning' : handMode ? ' is-hand-mode' : ''}`}
@@ -824,12 +1036,16 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
           atlasLayers={3} onCameraChange={handleCamera} onReady={handleReady}>
           {displayedNodes.map((node, index) => (
             <CanvasNode key={node.id} x={node.x} y={node.y} width={node.width} height={node.height}>
-              <div className={`ui-card workflow-node${selected.includes(node.id) ? ' is-selected' : ''}${moving?.id === node.id ? ' is-moving' : ''}`}
+              <div className={`ui-card workflow-node${selected.includes(node.id) ? ' is-selected' : ''}${moving?.has(node.id) ? ' is-moving' : ''}${node.kind === 'group' && node.collapsed === false ? ' is-group-frame' : ''}`}
                 data-node-id={node.id} data-kind={node.kind} data-position-locked={node.positionLocked || undefined}
+                data-group-expanded={node.kind === 'group' && node.collapsed === false ? 'true' : undefined}
                 data-port-list={Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0) > 1 || undefined}
-                style={{ '--workflow-port-rows': Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0) } as CSSProperties}
+                style={{
+                  '--workflow-port-rows': Math.max(node.inputs?.length ?? 0, node.outputs?.length ?? 0),
+                  ...(node.color ? { '--widget-accent': node.color } : {}),
+                } as CSSProperties}
                 role="group" tabIndex={0} aria-description={[
-                  node.positionLocked && '位置已锁定', selected.includes(node.id) && '已选中', library && '按 Shift 加回车切换多选',
+                  node.positionLocked && '位置已锁定', selected.includes(node.id) && '已选中', '按 Shift 点击可多选',
                 ].filter(Boolean).join('。') || undefined}
                 aria-label={node.kind === 'model' ? '模型节点' : node.kind === 'image' ? '图像生成节点' : node.kind === 'video' ? 'H3 视频生成节点' : node.kind === 'preview-image' ? '图片预览节点' : node.kind === 'preview-video' ? '视频预览节点' : node.kind === 'preview-audio' ? '音频预览节点' : '工作流节点'}
                 aria-labelledby={['component', 'sampler'].includes(node.kind) ? node.id + '-component-title' : undefined}
@@ -863,7 +1079,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
 
         <svg className="workflow-canvas__wires" width="100%" height="100%" aria-label="工作流连线">
           <defs>
-            {edgesVisible && <clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports, displayedNodes)} clipRule="evenodd" /></clipPath>}
+            {edgesVisible && <clipPath id={edgeHitClip}><path d={edgeHitArea(view, ports, solidNodes)} clipRule="evenodd" /></clipPath>}
             {edgesVisible && edges.map((edge, idx) => {
               const source = findPort(edge.source, 'output')
               const target = findPort(edge.target, 'input')
@@ -890,7 +1106,7 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               <mask id={gridMask} x="0" y="0" width="100%" height="100%" maskUnits="userSpaceOnUse">
                 <rect width="100%" height="100%" fill="white" />
                 <g transform={worldTransform}>
-                  {displayedNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={22} fill="black" />)}
+                  {solidNodes.map(({ id, x, y, width, height }) => <rect key={id} x={x} y={y} width={width} height={height} rx={22} fill="black" />)}
                 </g>
               </mask>
             )}
@@ -961,7 +1177,36 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
             })}
           </div>
         </div>
+        {marqueeScreen && (
+          <div
+            className="workflow-canvas__marquee"
+            aria-hidden="true"
+            style={{
+              left: marqueeScreen.left,
+              top: marqueeScreen.top,
+              width: marqueeScreen.width,
+              height: marqueeScreen.height,
+            }}
+          />
+        )}
       </div>
+
+      <WorkflowMultiSelectToolbar
+        nodes={displayedNodes}
+        selectedIds={selected}
+        camera={camera}
+        stageSize={size}
+        isGrouped={selectionHasGroup}
+        canDelete={canDeleteSelected}
+        worldAt={worldAt}
+        onAlign={alignSelected}
+        onDistribute={distributeSelected}
+        onApplyPositions={commitMovePositions}
+        onArrange={() => arrangeNodes(selected)}
+        onToggleGroup={toggleGroupOnSelection}
+        onCopy={copySelectedNodes}
+        onDelete={deleteSelectedNodes}
+      />
 
       {library && <WorkflowLibrary actions={{ ...library, onAddPreset: (point) => {
         fitInsertedGraph.current = true
@@ -970,14 +1215,55 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
       } }} selected={selected} open={libraryOpen} setOpen={setLibraryOpen}
         center={{ x: view.x + view.width / 2, y: view.y + view.height / 2 }} dropAt={worldAt} />}
       {contextMenu && (contextMenu.kind === 'pane' || contextNode) &&
-        <WorkflowContextMenu {...contextMenu.anchor} label={contextNode ? '节点操作' : '添加节点'} onDismiss={closeContextMenu}>
-          {contextMenu.kind === 'pane' ? <><WorkflowNodeOptions onSelect={(kind) => {
-            closeContextMenu(true)
-            onAddNode(kind, contextMenu.position)
-          }} />{library && <button type="button" className="ui-menu__item" onClick={() => {
-            closeContextMenu(true)
-            setLibraryOpen(true)
-          }}><Plus size={16} aria-hidden="true" />打开节点库</button>}</> : contextNode && <>
+        <WorkflowContextMenu {...contextMenu.anchor} label={contextNode ? (selected.length >= 2 ? '多选操作' : '节点操作') : '添加节点'} onDismiss={closeContextMenu}>
+          {contextMenu.kind === 'pane' ? <>
+            <WorkflowNodeOptions onSelect={(kind) => {
+              closeContextMenu(true)
+              onAddNode(kind, contextMenu.position)
+            }} />
+            <div className="ui-menu__sep" aria-hidden="true" />
+            <button type="button" className="ui-menu__item" disabled={solidNodes.length < 2} onClick={() => {
+              closeContextMenu(true)
+              arrangeNodes()
+            }}><LayoutGrid size={16} aria-hidden="true" />整理画布节点</button>
+            <button type="button" className="ui-menu__item" disabled={solidNodes.length === 0} onClick={() => {
+              closeContextMenu(true)
+              selectAllNodes()
+            }}><Group size={16} aria-hidden="true" />全选节点</button>
+            {library && <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              setLibraryOpen(true)
+            }}><Plus size={16} aria-hidden="true" />打开节点库</button>}
+          </> : contextNode && selected.length >= 2 && selected.includes(contextNode.id) ? <>
+            <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              toggleGroupOnSelection()
+            }}>
+              {selectionHasGroup
+                ? <><Ungroup size={16} aria-hidden="true" />取消分组</>
+                : <><Group size={16} aria-hidden="true" />创建分组</>}
+            </button>
+            <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              arrangeNodes(selected)
+            }}><LayoutGrid size={16} aria-hidden="true" />一键整理选中节点</button>
+            <button type="button" className="ui-menu__item" onClick={() => {
+              closeContextMenu(true)
+              copySelectedNodes()
+            }}><Copy size={16} aria-hidden="true" />复制选中节点 ({selected.length})</button>
+            <div className="ui-menu__sep" aria-hidden="true" />
+            <button type="button" className="ui-menu__item is-danger" disabled={!canDeleteSelected}
+              title={canDeleteSelected ? undefined : '选中节点正在提交或生成'} onClick={() => {
+                closeContextMenu(true, true)
+                deleteSelectedNodes()
+              }}><Trash2 size={16} aria-hidden="true" />删除选中节点 ({selected.length})</button>
+          </> : contextNode && <>
+            {(contextNode.kind === 'group' || contextNode.groupId) && onUngroupSelected && (
+              <button type="button" className="ui-menu__item" onClick={() => {
+                closeContextMenu(true)
+                onUngroupSelected([contextNode.id])
+              }}><Ungroup size={16} aria-hidden="true" />取消分组</button>
+            )}
             <button type="button" className="ui-menu__item" onClick={() => {
               closeContextMenu(true)
               onCopyNode(contextNode)
@@ -1044,6 +1330,9 @@ export function WorkflowCanvas<T extends WorkflowCanvasNode>({
               </svg>}
           </button>
           <span className="workflow-canvas__tools-divider ui-divider" aria-hidden="true" />
+          <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost"
+            aria-label="一键整理节点" title="一键整理画布节点" disabled={solidNodes.length < 2}
+            onClick={() => arrangeNodes()}><LayoutGrid size={14} aria-hidden="true" /></button>
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="适配工作流" title="适配工作流"
             onClick={() => { if (canvas.current?.surface.isConnected) fit(canvas.current) }}><Scan size={14} aria-hidden="true" /></button>
           <button type="button" className="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="缩小画布"

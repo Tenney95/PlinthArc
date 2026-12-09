@@ -381,3 +381,101 @@
 @media (max-width: 540px) {
   .workflow-canvas__minimap { width: 120px; height: 80px; }
 }
+
+/* Marquee / box selection rectangle */
+.workflow-canvas__marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1.5px solid var(--brand);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 25%, transparent);
+  pointer-events: none;
+}
+
+/* Floating multi-select alignment, arrange & group toolbar */
+.workflow-multiselect-bar {
+  position: absolute;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ui-radius-lg);
+  backdrop-filter: blur(var(--glass-blur-lg));
+  transform: translate(-50%, -100%);
+  user-select: none;
+}
+
+.workflow-multiselect-bar__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  margin-right: 2px;
+  border-radius: 999px;
+  background: var(--brand-alpha-15);
+  color: var(--brand-light);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-multiselect-bar__sep.ui-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin-inline: 3px;
+}
+
+.workflow-multiselect-bar .ui-icon-btn[aria-pressed='true'] {
+  color: var(--brand-light);
+  background: var(--brand-alpha-15);
+}
+
+.workflow-multiselect-bar__danger:hover:not(:disabled) {
+  color: var(--ui-danger, #f43f5e);
+  background: color-mix(in srgb, var(--ui-danger, #f43f5e) 14%, transparent);
+}
+
+/* Interactive equal-gap distribution drag handles */
+.workflow-gap-handles {
+  position: absolute;
+  z-index: 19;
+  inset: 0;
+  pointer-events: none;
+}
+
+.workflow-gap-handle {
+  position: absolute;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--brand) 65%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 32%, transparent);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  transition: background var(--transition-base), border-color var(--transition-base), transform var(--transition-base);
+}
+
+.workflow-gap-handle:hover,
+.workflow-gap-handle:focus-visible {
+  border-color: var(--brand-light);
+  background: color-mix(in srgb, var(--brand) 58%, transparent);
+  outline: none;
+}
+
+.workflow-gap-handle--horizontal {
+  width: 8px;
+  height: 26px;
+  cursor: ew-resize;
+}
+
+.workflow-gap-handle--vertical {
+  width: 26px;
+  height: 8px;
+  cursor: ns-resize;
+}

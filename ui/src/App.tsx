@@ -12,8 +12,9 @@ import {
 } from './types'
 import {
   addBuiltinGraph, addSavedGroup, asDraft, asVideoDraft, canvasGraph, connect, connectError,
-  copyNode, duplicateGroup, groupNodes, loadWorkflow, makeComponent, makeNode, makeSampler,
-  modelId, moveNode, pluginModel, removeNode, saveGroup, selectModel, sourceNode, toggleGroup,
+  copyNode, duplicateGroup, duplicateNodes, groupNodes, loadWorkflow, makeComponent, makeNode, makeSampler,
+  modelId, moveNode, moveNodes, pluginModel, removeNode, removeNodes, renameGroup, saveGroup, selectModel,
+  setGroupColor, sourceNode, toggleGroup, ungroupNodes,
   updateImage, updateVideo, wiringError, wiringFor, workflowKey,
   type Draft, type ImageNode, type ModelNode, type VideoDraft, type VideoNode,
   type WorkflowKind, type WorkflowNode,
@@ -439,6 +440,9 @@ export default function App() {
             ? { ...existing, ...patch } : existing),
         })),
         onToggleGroup: (groupId) => setGraph((current) => toggleGroup(current, groupId)),
+        onRenameGroup: (groupId, name) => setGraph((current) => renameGroup(current, groupId, name)),
+        onSetGroupColor: (groupId, color) => setGraph((current) => setGroupColor(current, groupId, color)),
+        onUngroup: (groupId) => setGraph((current) => ungroupNodes(current, [groupId])),
         onUpdateImage: (nodeId, draft) => setGraph((current) => updateImage(current, nodeId, { draft })),
         onUpdateVideo: (nodeId, draft) => {
           setGraph((current) => {
@@ -473,6 +477,31 @@ export default function App() {
         nodes: current.nodes.map((node) => node.id === id ? { ...node, positionLocked: !node.positionLocked } : node),
       }))}
       onMove={(id, point) => setGraph((current) => moveNode(current, id, point))}
+      onMoveNodes={(positions) => setGraph((current) => moveNodes(current, positions))}
+      onGroupSelected={(ids) => {
+        setGraph((current) => {
+          const next = groupNodes(current, ids, undefined, { collapsed: false })
+          return next
+        })
+      }}
+      onUngroupSelected={(ids) => {
+        setGraph((current) => ungroupNodes(current, ids))
+        setSelectedNodeId(null)
+      }}
+      onCopyNodes={(ids) => {
+        let lastCreated: string | null = null
+        setGraph((current) => {
+          const { graph: next, newIds } = duplicateNodes(current, ids)
+          lastCreated = newIds.at(-1) ?? null
+          return next
+        })
+        if (lastCreated) setSelectedNodeId(lastCreated)
+      }}
+      onDeleteNodes={(ids) => {
+        setGraph((current) => removeNodes(current, ids))
+        setSelectedNodeId((current) => (current && ids.includes(current) ? null : current))
+        setSubmitError((current) => (current && ids.includes(current.nodeId) ? null : current))
+      }}
       onConnect={onConnect}
       onRemoveEdge={(id) => setGraph((current) => ({ ...current, edges: current.edges.filter((edge) => edge.id !== id) }))}
       empty={<div className="ui-empty"><p className="ui-empty__desc">右键画布或点击左侧加号添加节点。</p></div>}

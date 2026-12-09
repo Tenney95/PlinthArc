@@ -84,7 +84,16 @@ export type ImageNode = GenerationNode & { kind: 'image'; draft: Draft }
 export type VideoNode = GenerationNode & { kind: 'video'; draft: VideoDraft }
 export type ComponentNode = BaseNode & { kind: 'component'; family: ComponentFamily; role: ComponentRole; digest: string }
 export type SamplerNode = BaseNode & { kind: 'sampler'; family: ComponentFamily; method: SamplerMethod; steps: string; seed: string }
-export type GroupNode = BaseNode & { kind: 'group'; name: string; collapsed: boolean }
+export const GROUP_COLORS = [
+  '#a855f7',
+  '#6366f1',
+  '#3b9eff',
+  '#22c58b',
+  '#f59e0b',
+  '#f43f5e',
+] as const
+
+export type GroupNode = BaseNode & { kind: 'group'; name: string; collapsed: boolean; color?: string }
 export type PreviewImageNode = BaseNode & { kind: 'preview-image' }
 export type PreviewVideoNode = BaseNode & { kind: 'preview-video' }
 export type PreviewAudioNode = BaseNode & { kind: 'preview-audio' }
@@ -199,8 +208,17 @@ export function makeSampler(family: ComponentFamily, id: string, position: Posit
   return { id, ...position, kind: 'sampler', family, method: 'euler', steps: family === 'h3' ? '1' : '8', seed: '42',
     width: 264, height: 234, outputs: [stagePort(family, 'sampler')] }
 }
-function makeGroup(id: string, name: string, position: Position): GroupNode {
-  return { id, ...position, kind: 'group', name, collapsed: true, width: 280, height: 186 }
+function makeGroup(id: string, name: string, position: Position, options?: { collapsed?: boolean; color?: string }): GroupNode {
+  return {
+    id,
+    ...position,
+    kind: 'group',
+    name,
+    collapsed: options?.collapsed ?? true,
+    ...(options?.color ? { color: options.color } : {}),
+    width: 280,
+    height: 186,
+  }
 }
 export function copyNode(node: WorkflowNode, id: string, position: Position): WorkflowNode {
   const clone = { ...node, ...position, id, positionLocked: false }
@@ -381,25 +399,227 @@ export function addBuiltinGraph(graph: Workflow, id: BuiltinGraphId, origin: Pos
   return current
 }
 
-export function groupNodes(graph: Workflow, memberIds: readonly string[], name: string): Workflow {
+export function nextGroupName(graph: Workflow): string {
+  const names = new Set(graph.nodes.filter((n): n is GroupNode => n.kind === 'group').map((n) => n.name))
+  if (!names.has('分组')) return '分组'
+  for (let i = 2; ; i++) {
+    const candidate = `分组 ${i}`
+    if (!names.has(candidate)) return candidate
+  }
+}
+
+function nextGroupColor(graph: Workflow): string {
+  const used = new Set(graph.nodes.filter((n): n is GroupNode => n.kind === 'group').map((n) => n.color))
+  return GROUP_COLORS.find((c) => !used.has(c)) ?? GROUP_COLORS[0]
+}
+
+const EXPANDED_GROUP_PAD_X = 28
+const EXPANDED_GROUP_HEADER_H = 56
+const EXPANDED_GROUP_PAD_TOP = 18
+const EXPANDED_GROUP_PAD_BOTTOM = 28
+
+function fitExpandedGroupBox(members: readonly WorkflowNode[]): { x: number; y: number; width: number; height: number } | null {
+  if (!members.length) return null
+  const minX = Math.min(...members.map((m) => m.x))
+  const minY = Math.min(...members.map((m) => m.y))
+  const maxRight = Math.max(...members.map((m) => m.x + m.width))
+  const maxBottom = Math.max(...members.map((m) => m.y + m.height))
+  return {
+    x: minX - EXPANDED_GROUP_PAD_X,
+    y: minY - EXPANDED_GROUP_HEADER_H - EXPANDED_GROUP_PAD_TOP,
+    width: Math.max(280, maxRight - minX + EXPANDED_GROUP_PAD_X * 2),
+    height: Math.max(186, maxBottom - minY + EXPANDED_GROUP_HEADER_H + EXPANDED_GROUP_PAD_TOP + EXPANDED_GROUP_PAD_BOTTOM),
+  }
+}
+
+function syncExpandedGroups(nodes: WorkflowNode[]): WorkflowNode[] {
+  let changed = false
+  const next = nodes.map((node) => {
+    if (node.kind !== 'group' || node.collapsed) return node
+    const members = nodes.filter((m) => m.groupId === node.id)
+    const box = fitExpandedGroupBox(members)
+    if (!box) return node
+    if (node.x === box.x && node.y === box.y && node.width === box.width && node.height === box.height) return node
+    changed = true
+    return { ...node, ...box }
+  })
+  return changed ? next : nodes
+}
+
+export function groupNodes(
+  graph: Workflow,
+  memberIds: readonly string[],
+  name?: string,
+  options?: { collapsed?: boolean; color?: string },
+): Workflow {
   const selected = new Set(memberIds)
   const members = graph.nodes.filter((n) => selected.has(n.id))
-  if (!members.length || members.some((n) => n.kind === 'group' || n.groupId) || !name.trim()) return graph
-  const group = makeGroup(crypto.randomUUID(), name.trim(),
-    { x: Math.min(...members.map((n) => n.x)), y: Math.min(...members.map((n) => n.y)) - 172 })
-  return { ...graph, nodes: [...graph.nodes.map((n) => selected.has(n.id) ? { ...n, groupId: group.id } : n), group] }
+  const resolvedName = (name ?? '').trim() || (name === undefined ? nextGroupName(graph) : '')
+  if (!members.length || members.some((n) => n.kind === 'group' || n.groupId) || !resolvedName) return graph
+  const collapsed = options?.collapsed ?? true
+  const color = options?.color ?? nextGroupColor(graph)
+  const box = !collapsed ? fitExpandedGroupBox(members) : null
+  const pos = box
+    ? { x: box.x, y: box.y }
+    : { x: Math.min(...members.map((n) => n.x)), y: Math.min(...members.map((n) => n.y)) - 172 }
+  const group: GroupNode = {
+    ...makeGroup(crypto.randomUUID(), resolvedName, pos, { collapsed, color }),
+    ...(box ? { width: box.width, height: box.height } : {}),
+  }
+  return {
+    ...graph,
+    nodes: [...graph.nodes.map((n) => selected.has(n.id) ? { ...n, groupId: group.id } : n), group],
+  }
 }
+
+export function ungroupNodes(graph: Workflow, ids: readonly string[]): Workflow {
+  const idSet = new Set(ids)
+  const affectedGroups = new Set<string>()
+  for (const node of graph.nodes) {
+    if (!idSet.has(node.id)) continue
+    if (node.kind === 'group') affectedGroups.add(node.id)
+    if (node.groupId) affectedGroups.add(node.groupId)
+  }
+  if (!affectedGroups.size) return graph
+  return {
+    ...graph,
+    nodes: graph.nodes
+      .filter((n) => !(n.kind === 'group' && affectedGroups.has(n.id)))
+      .map((n) => {
+        if (!n.groupId || !affectedGroups.has(n.groupId)) return n
+        const rest = { ...n }
+        delete rest.groupId
+        return rest
+      }),
+  }
+}
+
+export function renameGroup(graph: Workflow, id: string, name: string): Workflow {
+  const trimmed = name.trim()
+  if (!trimmed) return graph
+  return {
+    ...graph,
+    nodes: graph.nodes.map((n) => n.id === id && n.kind === 'group' ? { ...n, name: trimmed } : n),
+  }
+}
+
+export function setGroupColor(graph: Workflow, id: string, color: string): Workflow {
+  return {
+    ...graph,
+    nodes: graph.nodes.map((n) => n.id === id && n.kind === 'group' ? { ...n, color } : n),
+  }
+}
+
 export function toggleGroup(graph: Workflow, id: string): Workflow {
-  return { ...graph, nodes: graph.nodes.map((n) => n.id === id && n.kind === 'group' ? { ...n, collapsed: !n.collapsed } : n) }
+  const toggled = graph.nodes.map((n) => {
+    if (n.id !== id || n.kind !== 'group') return n
+    const nextCollapsed = !n.collapsed
+    if (nextCollapsed) {
+      return { ...n, collapsed: true, width: 280, height: 186 }
+    }
+    const members = graph.nodes.filter((m) => m.groupId === id)
+    const box = fitExpandedGroupBox(members)
+    return { ...n, collapsed: false, ...(box ?? {}) }
+  })
+  return { ...graph, nodes: toggled }
 }
+
 export function moveNode(graph: Workflow, id: string, position: Position): Workflow {
   const node = graph.nodes.find((n) => n.id === id)
   if (!node || node.positionLocked) return graph
-  return { ...graph, nodes: graph.nodes.map((n) => {
+  const dx = position.x - node.x
+  const dy = position.y - node.y
+  const moved = graph.nodes.map((n) => {
     if (n.id === id) return { ...n, ...position }
-    if (n.groupId === id) return { ...n, x: n.x + position.x - node.x, y: n.y + position.y - node.y }
+    if (n.groupId === id) return { ...n, x: n.x + dx, y: n.y + dy }
     return n
-  }) }
+  })
+  return { ...graph, nodes: syncExpandedGroups(moved) }
+}
+
+export function moveNodes(graph: Workflow, positions: ReadonlyMap<string, Position>): Workflow {
+  if (!positions.size) return graph
+  const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]))
+  const groupDeltas = new Map<string, Position>()
+  for (const [id, pos] of positions) {
+    const node = nodeMap.get(id)
+    if (node?.kind === 'group' && !node.positionLocked) {
+      groupDeltas.set(id, { x: pos.x - node.x, y: pos.y - node.y })
+    }
+  }
+  let changed = false
+  const moved = graph.nodes.map((n) => {
+    const direct = positions.get(n.id)
+    if (direct && !n.positionLocked) {
+      if (direct.x !== n.x || direct.y !== n.y) {
+        changed = true
+        return { ...n, x: direct.x, y: direct.y }
+      }
+      return n
+    }
+    if (n.groupId && groupDeltas.has(n.groupId)) {
+      const delta = groupDeltas.get(n.groupId)!
+      if (delta.x !== 0 || delta.y !== 0) {
+        changed = true
+        return { ...n, x: n.x + delta.x, y: n.y + delta.y }
+      }
+    }
+    return n
+  })
+  if (!changed) return graph
+  return { ...graph, nodes: syncExpandedGroups(moved) }
+}
+
+export function removeNodes(graph: Workflow, ids: readonly string[]): Workflow {
+  let current = graph
+  for (const id of ids) {
+    if (current.nodes.some((n) => n.id === id)) {
+      current = removeNode(current, id)
+    }
+  }
+  return { ...current, nodes: syncExpandedGroups(current.nodes) }
+}
+
+export function duplicateNodes(graph: Workflow, ids: readonly string[]): { graph: Workflow; newIds: string[] } {
+  const idSet = new Set(ids)
+  const targets = graph.nodes.filter((n) => idSet.has(n.id))
+  if (!targets.length) return { graph, newIds: [] }
+
+  let current = graph
+  const newIds: string[] = []
+  const idMap = new Map<string, string>()
+
+  // Duplicate standalone / non-group nodes (skip members of groups that are also selected)
+  const selectedGroupIds = new Set(targets.filter((n) => n.kind === 'group').map((n) => n.id))
+  const regularTargets = targets.filter((n) => n.kind !== 'group' && (!n.groupId || !selectedGroupIds.has(n.groupId)))
+
+  if (regularTargets.length) {
+    const cloned: WorkflowNode[] = []
+    for (const node of regularTargets) {
+      const newId = crypto.randomUUID()
+      idMap.set(node.id, newId)
+      newIds.push(newId)
+      cloned.push(copyNode(node, newId, { x: node.x + 36, y: node.y + 36 }))
+    }
+    current = { ...current, nodes: [...current.nodes, ...cloned] }
+    // Preserve internal edges among duplicated nodes
+    for (const edge of graph.edges) {
+      const from = idMap.get(edge.source.nodeId)
+      const to = idMap.get(edge.target.nodeId)
+      if (from && to) {
+        current = connect(current, { ...edge.source, nodeId: from }, { ...edge.target, nodeId: to })
+      }
+    }
+  }
+
+  for (const group of targets.filter((n) => n.kind === 'group')) {
+    const before = new Set(current.nodes.map((n) => n.id))
+    current = duplicateGroup(current, group.id, { x: group.x + 40, y: group.y + 40 })
+    const createdGroup = current.nodes.find((n) => n.kind === 'group' && !before.has(n.id))
+    if (createdGroup) newIds.push(createdGroup.id)
+  }
+
+  return { graph: current, newIds }
 }
 export function groupTargets(graph: Workflow, id: string): (ImageNode | VideoNode)[] {
   const members = new Set(graph.nodes.filter((node) => node.groupId === id).map((node) => node.id))
@@ -427,20 +647,39 @@ function memberEndpoint(graph: Workflow, point: WorkflowEndpoint, direction: Dir
 }
 export function canvasGraph(graph: Workflow): Workflow {
   const closed = new Set(graph.nodes.filter((n) => n.kind === 'group' && n.collapsed).map((n) => n.id))
-  if (!closed.size) return graph
+  const hasExpanded = graph.nodes.some((n) => n.kind === 'group' && !n.collapsed)
+  if (!closed.size && !hasExpanded) return graph
   const owner = new Map(graph.nodes.filter((n) => n.groupId && closed.has(n.groupId)).map((n) => [n.id, n.groupId!]))
   const address = (p: WorkflowEndpoint) => owner.has(p.nodeId) ? { nodeId: owner.get(p.nodeId)!, portId: proxyPortId(p) } : p
-  return { ...graph,
-    nodes: graph.nodes.filter((n) => !owner.has(n.id)).map((n) => {
-      if (!closed.has(n.id)) return n
+  const visibleNodes = graph.nodes.filter((n) => !owner.has(n.id)).map((n) => {
+    if (closed.has(n.id)) {
       const inputs = publicPorts(graph, n.id, 'inputs').map((entry) => entry.port)
       const outputs = publicPorts(graph, n.id, 'outputs').map((entry) => entry.port)
       return { ...n, inputs, outputs, height: Math.max(n.height, 198 + 24 * Math.max(inputs.length, outputs.length)) }
-    }),
-    edges: graph.edges.flatMap((edge) => {
-      const source = address(edge.source), target = address(edge.target)
-      return source.nodeId === target.nodeId ? [] : [{ ...edge, source, target }]
-    }),
+    }
+    if (n.kind === 'group' && !n.collapsed) {
+      const members = graph.nodes.filter((m) => m.groupId === n.id)
+      const box = fitExpandedGroupBox(members)
+      return box ? { ...n, ...box } : n
+    }
+    return n
+  })
+  // Render expanded group frames BEFORE member nodes so members sit on top and remain interactive
+  const orderedNodes = hasExpanded
+    ? [
+        ...visibleNodes.filter((n) => n.kind === 'group' && !n.collapsed),
+        ...visibleNodes.filter((n) => !(n.kind === 'group' && !n.collapsed)),
+      ]
+    : visibleNodes
+  return {
+    ...graph,
+    nodes: orderedNodes,
+    edges: closed.size
+      ? graph.edges.flatMap((edge) => {
+          const source = address(edge.source), target = address(edge.target)
+          return source.nodeId === target.nodeId ? [] : [{ ...edge, source, target }]
+        })
+      : graph.edges,
   }
 }
 function snapshotGroup(graph: Workflow, id: string): GroupTemplate | undefined {
@@ -487,7 +726,10 @@ function instantiateGroup(graph: Workflow, template: GroupTemplate, position: Po
 function restoreNode(node: Record<string, unknown>, position: Position): WorkflowNode | undefined {
   const id = node.id as string
   if (node.kind === 'group' && typeof node.name === 'string') return {
-    ...makeGroup(id, node.name, position), collapsed: node.collapsed !== false,
+    ...makeGroup(id, node.name, position, {
+      collapsed: node.collapsed !== false,
+      color: typeof node.color === 'string' ? node.color : undefined,
+    }),
   }
   if (node.kind === 'component' || node.kind === 'sampler') {
     if (node.family !== 'h3' && node.family !== 'z-image') return
